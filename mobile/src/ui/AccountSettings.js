@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { privacyPolicyUrl } from '../lib/website-tools';
 import { Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Bell, Palette, Globe2, LogOut, Settings2, CalendarDays, Trash2 } from 'lucide-react-native';
 import { Button, Field, Sheet } from '../calendar/ui';
 import AppearanceSettings, { appearanceCopy } from './AppearanceSettings';
@@ -37,6 +38,7 @@ export const accountCopy = {
     opening: 'Opening…', openFailed: 'Could not open this. Tap again to retry.',
     language: 'App language',
     help: 'How to use KidsSync', web: 'Open web calendar', privacy: 'Privacy & your data',
+    privacyPolicy: 'Read the privacy policy',
     privacyDetails: [
       'Your account and synced calendars use the same KidsSync account as the website. Supabase stores this account and calendar data. Sharing follows the access and links you enable.',
       'Adults manage child profiles. Invite only trusted caregivers and choose Viewer, Commenter or Editor access for each calendar.',
@@ -83,6 +85,7 @@ export const accountCopy = {
     opening: '正在打开…', openFailed: '无法打开，请再次点击重试。',
     language: '应用语言',
     help: 'KidsSync 使用说明', web: '打开网页日历', privacy: '隐私与个人数据',
+    privacyPolicy: '阅读隐私政策',
     privacyDetails: [
       '应用和网站使用同一个 KidsSync 账户。Supabase 存储账户及同步的日历数据，共享取决于你启用的权限和链接。',
       '孩子的资料由成人管理。仅邀请信任的照护者，并为每个日历选择查看者、评论者或编辑者权限。',
@@ -210,7 +213,11 @@ export default function AccountSettings({ language, email, onClose, onPreference
         <View style={s.group}><Row icon={LogOut} title={t.signOut} danger disabled={!!opening} onPress={() => { setFailure(''); setPage('signout'); }} />
           {!!onDeleteAccount && <Row icon={Trash2} title={t.deleteAccount} danger disabled={!!opening} onPress={checkDeletion} />}
         </View>
-      </> : page === 'about' ? <AboutKidsSync language={language} /> : page === 'privacy' ? t.privacyDetails.map(paragraph => <Text key={paragraph} style={s.answer}>{paragraph}</Text>) : page === 'delete' ? <>
+      </> : page === 'about' ? <AboutKidsSync language={language} /> : page === 'privacy' ? <>
+        <Row icon={Globe2} title={t.privacyPolicy} disabled={!!opening} opening={opening === 'policy'}
+          error={navigationFailure === 'policy' ? t.openFailed : ''} onPress={() => navigate('policy', () => Linking.openURL(privacyPolicyUrl))} />
+        {t.privacyDetails.map(paragraph => <Text key={paragraph} style={s.answer}>{paragraph}</Text>)}
+      </> : page === 'delete' ? <>
         <Text style={s.answer}>{t.deletionBody}</Text><Text style={s.answer}>{t.deletionLocal}</Text>
         <Text style={s.email}>{email}</Text>
         {deletionAvailability === 'checking' && <Text accessibilityLiveRegion="polite" style={s.body}>{t.checkingDeletion}</Text>}

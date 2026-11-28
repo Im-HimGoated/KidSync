@@ -1,13 +1,14 @@
 import React, { useRef, useState } from 'react';
 import { useAppearance, useThemeStyles } from '../ui/AppearanceContext';
-import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ArrowLeft, ArrowRight, CircleAlert, Eye, EyeOff } from 'lucide-react-native';
 import signUp from '../lib/sign-up';
+import { privacyPolicyUrl } from '../lib/website-tools';
 
 export const signUpCopy = {
   en: {
     review: 'Review answers', back: 'Back to sign in', saved: 'Setup answers saved on this device.', preview: 'Preview the calendar first', previewHint: '10 minutes without an account',
-    heading: 'Create your account',
+    heading: 'Create your account', privacy: 'Privacy policy', privacyFailed: 'Couldn’t open the privacy policy. Tap to try again.',
     email: 'Email address', emailPlaceholder: 'name@example.com', password: 'Password', passwordPlaceholder: 'Create a password',
     confirmation: 'Confirm password', confirmationPlaceholder: 'Re-enter your password', passwordHint: 'Use at least 8 characters.',
     create: 'Create account', creating: 'Creating account…',
@@ -26,7 +27,7 @@ export const signUpCopy = {
   },
   zh: {
     review: '核对答案', back: '返回登录', saved: '设置答案已保存在此设备上。', preview: '先体验日历', previewHint: '无需账户，体验 10 分钟',
-    heading: '创建你的账户',
+    heading: '创建你的账户', privacy: '隐私政策', privacyFailed: '无法打开隐私政策。请点按重试。',
     email: '邮箱地址', emailPlaceholder: 'name@example.com', password: '密码', passwordPlaceholder: '创建密码',
     confirmation: '确认密码', confirmationPlaceholder: '再次输入密码', passwordHint: '请至少使用 8 个字符。',
     create: '创建账户', creating: '正在创建账户…',
@@ -47,6 +48,7 @@ export const signUpCopy = {
 
 export default function SignUpScreen({ language, email, onEmailChange, onCreateAccount, onSignIn, onPreview, onBack, backLabel, hasPreferences, busy, error }) {
   const t = signUpCopy[language] || signUpCopy.en;
+  const [privacyFailed, setPrivacyFailed] = useState(false);
   const { colors } = useAppearance(), styles = useThemeStyles(createStyles);
   const emailRef = useRef(null), passwordRef = useRef(null), confirmationRef = useRef(null), scroll = useRef(null), submitting = useRef(false);
   const [password, setPassword] = useState(''), [confirmation, setConfirmation] = useState('');
@@ -132,6 +134,12 @@ export default function SignUpScreen({ language, email, onEmailChange, onCreateA
         <View style={styles.returning}>
           <Text style={styles.secondary}>{t.returning}</Text><Pressable accessibilityRole="button" disabled={busy} onPress={onSignIn} style={styles.textButton}><Text style={styles.signIn}>{t.signIn}</Text></Pressable>
         </View>
+        <Pressable accessibilityRole="link" disabled={busy} style={[styles.textButton, { alignSelf: 'center' }]}
+          onPress={async () => {
+            setPrivacyFailed(false);
+            try { await Linking.openURL(privacyPolicyUrl); } catch { setPrivacyFailed(true); }
+          }}><Text style={styles.link}>{t.privacy}</Text></Pressable>
+        {privacyFailed && <Text accessibilityRole="alert" style={styles.note}>{t.privacyFailed}</Text>}
       </View>
     </ScrollView>
   </KeyboardAvoidingView>;

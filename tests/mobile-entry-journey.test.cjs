@@ -21,7 +21,7 @@ const values = new Map();
 const storage = { getItem: async key => values.get(key) ?? null, setItem: async (key, value) => values.set(key, value), removeItem: async key => values.delete(key),
   getAllKeys: async () => [...values.keys()], multiRemove: async keys => { for (const key of keys) values.delete(key); } };
 let host, authListener, currentSession, preview, trialStore, lastImport, websiteFails = false;
-let sharedRead;
+let sharedRead, lastOpenedUrl;
 let deletionReply, cancelledReminderUsers = [];
 let previousHost;
 const appearance = { colors: {}, settings: {} };
@@ -60,7 +60,7 @@ Module._load = function (request, parent) {
   if (request === 'react') return hooks;
   if (request === 'react-native') return { ActivityIndicator: 'Spinner', View: 'View', Text: 'Text', Pressable: 'Pressable', Image: 'Image', ScrollView: 'ScrollView',
     StyleSheet: { create: value => value }, AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
-    Linking: { openURL: async () => { if (websiteFails) throw Error('unavailable'); } }, Platform: { OS: 'ios', select: value => value.ios || value.default } };
+    Linking: { openURL: async url => { lastOpenedUrl = url; if (websiteFails) throw Error('unavailable'); } }, Platform: { OS: 'ios', select: value => value.ios || value.default } };
   if (request === 'react-native-safe-area-context') return { SafeAreaView: 'SafeAreaView', SafeAreaProvider: 'SafeAreaProvider' };
   if (request === '@react-native-async-storage/async-storage') return storage;
   if (request === 'lucide-react-native') return new Proxy({}, { get: (_object, key) => key === '__esModule' ? false : String(key) });
@@ -814,5 +814,30 @@ test('creator section opens and returns within settings in English and Chinese',
     find(about, 'Pressable', node => find(node, 'Text')?.props.children === t.back).props.onPress();
     assert.equal(render().props.title, t.title);
     assert.equal(closes, 0);
+  }
+});
+
+test('the settings privacy policy opens the public notice and can retry after a failed launch', async () => {
+  for (const language of ['en', 'zh']) {
+    const { default: AccountSettings, accountCopy, __Row: Row } = compileScreen('src/ui/AccountSettings.js', '\nexports.__Row = Row;');
+    const state = { cells: [], cursor: 0, effects: [] };
+    const render = () => {
+      host = state; state.cursor = 0;
+      const tree = AccountSettings({ language, email: 'qa@example.com' });
+      for (const effect of state.effects.splice(0)) effect();
+      return tree;
+    };
+    const t = accountCopy[language];
+    find(render(), Row, node => node.props.title === t.privacy).props.onPress();
+    const policy = () => find(render(), Row, node => node.props.title === t.privacyPolicy);
+    try {
+      websiteFails = true;
+      await policy().props.onPress();
+      assert.equal(policy().props.error, t.openFailed);
+      websiteFails = false;
+      await policy().props.onPress();
+      assert.equal(policy().props.error, '');
+      assert.equal(lastOpenedUrl, 'https://kid-sync-delta.vercel.app/privacy.html');
+    } finally { websiteFails = false; }
   }
 });

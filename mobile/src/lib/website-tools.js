@@ -9,4 +9,6 @@ function toolUrl(tool, calendarId) {
   return url.toString();
 }
 
-module.exports = { toolUrl };
+const privacyPolicyUrl = 'https://kid-sync-delta.vercel.app/privacy.html';
+
+module.exports = { toolUrl, privacyPolicyUrl };
