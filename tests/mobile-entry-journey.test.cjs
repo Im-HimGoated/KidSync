@@ -789,3 +789,30 @@ test('a failed cleanup marker survives dismissal while the next account can fini
     assert.equal(values.has(marker(second)), false); assert.equal(values.has(cache(second)), false); assert.equal(calls, 0);
   } finally { storage.multiRemove = remove; }
 });
+
+test('creator section opens and returns within settings in English and Chinese', () => {
+  for (const language of ['en', 'zh']) {
+    const { default: AccountSettings, AboutKidsSync, accountCopy, __Row: Row } = compileScreen('src/ui/AccountSettings.js', '\nexports.__Row = Row;');
+    const state = { cells: [], cursor: 0, effects: [] };
+    let closes = 0;
+    const render = () => {
+      host = state; state.cursor = 0;
+      const tree = AccountSettings({ language, email: 'qa@example.com', onClose: () => { closes++; } });
+      for (const effect of state.effects.splice(0)) effect();
+      return tree;
+    };
+    const t = accountCopy[language];
+    const row = find(render(), Row, node => node.props.title === t.about);
+    assert.ok(row); row.props.onPress();
+    const about = render();
+    assert.equal(about.props.title, t.about);
+    assert.equal(find(about, AboutKidsSync).props.language, language);
+    const content = AboutKidsSync({ language });
+    assert.ok(find(content, 'Text', node => node.props.children === 'Everyday Essentials'));
+    assert.ok(find(content, 'Text', node => node.props.children === t.creatorPurposeBody));
+    assert.ok(!JSON.stringify(content).includes('Coding Minds'));
+    find(about, 'Pressable', node => find(node, 'Text')?.props.children === t.back).props.onPress();
+    assert.equal(render().props.title, t.title);
+    assert.equal(closes, 0);
+  }
+});

@@ -12,6 +12,13 @@ export const accountCopy = {
     title: 'You & settings', close: 'Close', back: 'Back to settings', signedIn: 'Signed in as',
     preferencesSection: 'Preferences', supportSection: 'Help', accountSection: 'Account',
     appearance: 'Appearance',
+    about: 'About the creator', creatorHint: 'Everyday Essentials · KidsSync',
+    creatorTag: 'THE BRAND BEHIND KIDSYNC', creatorName: 'Everyday Essentials',
+    creatorHeading: 'A little more room for family life.',
+    creatorIntro: 'KidsSync brings plans, pickups and the little details together, so families can spend less time coordinating and more time together.',
+    creatorPurpose: 'Why KidsSync', creatorPurposeBody: 'One shared place to see what is happening, who is responsible and what to bring.',
+    creatorFocus: 'Our focus', creatorFocusBody: 'Clear schedules. Thoughtful details. Tools that fit your family’s everyday routine.',
+    creatorFooter: 'KidsSync is part of Everyday Essentials.',
     deleteAccount: 'Delete account', deletionTitle: 'Delete your KidsSync account?',
     deletionBody: 'This permanently deletes your account, the calendars you own and their family profiles on KidsSync and the website. Your comments and sharing access are removed. Other people’s calendars are kept.',
     deletionLocal: 'Unsynced changes and account data on this phone will also be removed. You can export a backup from Calendar files before continuing.',
@@ -51,6 +58,13 @@ export const accountCopy = {
     title: '个人与设置', close: '关闭', back: '返回设置', signedIn: '当前账户',
     preferencesSection: '偏好设置', supportSection: '帮助', accountSection: '账户',
     appearance: '外观',
+    about: '关于创作者', creatorHint: 'Everyday Essentials · KidsSync',
+    creatorTag: 'KIDSYNC 背后的品牌', creatorName: 'Everyday Essentials',
+    creatorHeading: '为家庭生活多留一点空间。',
+    creatorIntro: 'KidsSync 将日程、接送和生活中的小细节放在一起，让家人少花时间协调，多一点相处的时光。',
+    creatorPurpose: '为什么打造 KidsSync', creatorPurposeBody: '在同一个地方查看接下来的安排、谁来负责，以及需要带什么。',
+    creatorFocus: '我们关注什么', creatorFocusBody: '清晰的日程、贴心的细节，以及适合家庭日常节奏的工具。',
+    creatorFooter: 'KidsSync 是 Everyday Essentials 旗下的应用。',
     deleteAccount: '删除账户', deletionTitle: '删除你的 KidsSync 账户？',
     deletionBody: '这会永久删除 KidsSync 应用和网站上的账户、你拥有的日历及家庭资料。你的评论和共享权限也会移除。其他人拥有的日历会保留。',
     deletionLocal: '此手机上尚未同步的更改和账户数据也会移除。继续前，可在“日历文件”中导出备份。',
@@ -147,7 +161,7 @@ export default function AccountSettings({ language, email, onClose, onPreference
         NOT_CONFIGURED: t.deletionUnavailable })[error?.code] || t.deletionFailed);
     } finally { request.current = false; if (mounted.current) { setBusy(false); setDeletionPassword(''); } }
   }
-  const pageTitle = { appearance: t.appearance, display: displayText.title, reminders: reminderText.title, help: t.help, privacy: t.privacy, language: t.language, signout: t.confirm, delete: t.deletionTitle };
+  const pageTitle = { about: t.about, appearance: t.appearance, display: displayText.title, reminders: reminderText.title, help: t.help, privacy: t.privacy, language: t.language, signout: t.confirm, delete: t.deletionTitle };
   const sheetBusy = busy || displayBusy || opening === 'preferences' || (page === 'reminders' && reminderStatus === 'configuring');
   function leave(destination) {
     deletionTicket.current++; setDeletionPassword(''); setDeletionConfirmed(false); setDeletionAvailability('');
@@ -187,6 +201,7 @@ export default function AccountSettings({ language, email, onClose, onPreference
         <Text style={s.sectionLabel}>{t.supportSection}</Text>
         <View style={s.group}>
           <Row icon={CircleHelp} title={t.help} disabled={!!opening} onPress={() => { setQuestion(-1); setPage('help'); }} />
+          <Row icon={CalendarDays} title={t.about} detail={t.creatorHint} disabled={!!opening} onPress={() => setPage('about')} />
           <Row icon={CircleHelp} title={t.privacy} disabled={!!opening} onPress={() => setPage('privacy')} />
           {onWebsite && <Row icon={Globe2} title={t.web} detail={opening === 'web' ? t.opening : undefined}
             disabled={!!opening} opening={opening === 'web'} error={navigationFailure === 'web' ? t.openFailed : ''} onPress={() => navigate('web', onWebsite)} />}
@@ -195,7 +210,7 @@ export default function AccountSettings({ language, email, onClose, onPreference
         <View style={s.group}><Row icon={LogOut} title={t.signOut} danger disabled={!!opening} onPress={() => { setFailure(''); setPage('signout'); }} />
           {!!onDeleteAccount && <Row icon={Trash2} title={t.deleteAccount} danger disabled={!!opening} onPress={checkDeletion} />}
         </View>
-      </> : page === 'privacy' ? t.privacyDetails.map(paragraph => <Text key={paragraph} style={s.answer}>{paragraph}</Text>) : page === 'delete' ? <>
+      </> : page === 'about' ? <AboutKidsSync language={language} /> : page === 'privacy' ? t.privacyDetails.map(paragraph => <Text key={paragraph} style={s.answer}>{paragraph}</Text>) : page === 'delete' ? <>
         <Text style={s.answer}>{t.deletionBody}</Text><Text style={s.answer}>{t.deletionLocal}</Text>
         <Text style={s.email}>{email}</Text>
         {deletionAvailability === 'checking' && <Text accessibilityLiveRegion="polite" style={s.body}>{t.checkingDeletion}</Text>}
@@ -218,6 +233,23 @@ export default function AccountSettings({ language, email, onClose, onPreference
   </Sheet>;
 }
 
+export function AboutKidsSync({ language = 'en' }) {
+  const t = accountCopy[language] || accountCopy.en;
+  const s = useThemeStyles(createStyles);
+  return <View style={s.creator}>
+    <View style={s.creatorHero}>
+      <View style={s.creatorMark} accessible={false}><Text style={s.creatorMonogram}>ee</Text></View>
+      <Text style={s.creatorTag}>{t.creatorTag}</Text>
+      <Text accessibilityRole="header" style={s.creatorName}>{t.creatorName}</Text>
+      <Text style={s.creatorHeadline}>{t.creatorHeading}</Text>
+      <Text style={s.creatorBody}>{t.creatorIntro}</Text>
+    </View>
+    <View style={s.creatorCard}><Text accessibilityRole="header" style={s.creatorSection}>{t.creatorPurpose}</Text><Text style={s.creatorBody}>{t.creatorPurposeBody}</Text></View>
+    <View style={s.creatorCard}><Text accessibilityRole="header" style={s.creatorSection}>{t.creatorFocus}</Text><Text style={s.creatorBody}>{t.creatorFocusBody}</Text></View>
+    <Text style={s.creatorFooter}>{t.creatorFooter}</Text>
+  </View>;
+}
+
 export function AccountDeletionReceipt({ language, busy, needsCleanup, onRetry, onClose }) {
   const t = accountCopy[language] || accountCopy.en, s = useThemeStyles(createStyles);
   return <ScrollView contentContainerStyle={s.content}>
@@ -228,6 +260,20 @@ export function AccountDeletionReceipt({ language, busy, needsCleanup, onRetry, 
 }
 
 function createStyles(colors) { return StyleSheet.create({
+  creatorMonogram: { fontSize: 26, lineHeight: 32, fontWeight: '700', letterSpacing: -1, color: colors.primary },
+  creatorMark: { width: 52, height: 52, borderRadius: 16, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', marginBottom: 3 },
+  creatorTag: { fontSize: 10, fontWeight: '700', letterSpacing: 1.2, lineHeight: 16, color: colors.primary },
+  creatorName: { fontSize: 27, lineHeight: 34, fontWeight: '700', color: colors.ink },
+  creatorHeadline: { fontSize: 18, lineHeight: 26, fontWeight: '600', color: colors.ink },
+  creatorBody: { fontSize: 14, lineHeight: 23, color: colors.muted },
+  creatorCard: { gap: 8, padding: 18, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, borderRadius: 16 },
+  creatorFooter: { fontSize: 12, lineHeight: 19, color: colors.muted, textAlign: 'center', paddingVertical: 8 },
+  creator: { gap: 14 }, creatorHero: { padding: 22, gap: 13, borderRadius: 20, backgroundColor: colors.primarySoft, borderWidth: 1, borderColor: colors.line },
+  creatorMark: { width: 50, height: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.surface },
+  creatorTag: { color: colors.primary, fontSize: 10, fontWeight: '700', lineHeight: 16, letterSpacing: 1 },
+  creatorName: { color: colors.ink, fontSize: 28, fontWeight: '700', lineHeight: 34 }, creatorHeadline: { color: colors.primary, fontSize: 18, fontWeight: '600', lineHeight: 26 },
+  creatorBody: { color: colors.ink, fontSize: 14, lineHeight: 23 }, creatorCard: { padding: 18, gap: 7, borderWidth: 1, borderColor: colors.line, borderRadius: 16, backgroundColor: colors.surface },
+  creatorSection: { color: colors.ink, fontSize: 16, fontWeight: '700', lineHeight: 23 }, creatorFooter: { color: colors.muted, textAlign: 'center', fontSize: 12, lineHeight: 19, paddingVertical: 5 },
   error: { color: colors.error, fontSize: 13, lineHeight: 21 }, content: { paddingHorizontal: 18, paddingTop: 5, paddingBottom: 34, gap: 12 }, flex: { flex: 1, minWidth: 0 },
   deletionConfirmation: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
   identity: { paddingHorizontal: 3, paddingBottom: 8, gap: 2 },
