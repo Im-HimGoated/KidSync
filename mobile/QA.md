@@ -628,8 +628,13 @@ comments, schedule writes, or notifications were sent in this pass.
   `9d4628fa08176e466eca7fb5fc09d3d90d0fec74e2c0e530685ef6670e7ce5df`.
   Automated logs use `/private/tmp/kidssync-final-cut-v2-20261128-*`; native
   results are under `/private/tmp/ks-header-native-20261128`.
-- A baseline signed build succeeded, but this corrected candidate still needs its
-  own signed archive. Apple upload is explicitly on hold until the publisher is
-  notified. Public release also requires deployed account deletion and live
+- The corrected candidate subsequently produced signed iPhone 1.0.0 (3), EAS
+  build `2081af11-cce7-4136-856c-989bd44a3b3a`, from exact source commit
+  `cfa7b8396db30f4959a25c1801da520c2ae1f483`. The IPA passed deep/strict code-signature
+  verification through the normal macOS security service; bundle/version/team,
+  non-debuggable entitlements and the matching unexpired App Store profile were
+  verified. It has not been installed on a physical phone or uploaded to Apple.
+  Apple upload is explicitly on hold until new publisher approval.
+  Public release also requires deployed account deletion and live
   acceptance, completed store/privacy/support information and signed-device
   testing. These simulator and export checks do not clear those launch gates.

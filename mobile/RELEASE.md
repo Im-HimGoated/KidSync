@@ -8,6 +8,32 @@ numbers and the exact submission target. It contains no private key, credential
 path or Apple account login. It does not start builds, upload anything, submit an
 App Review request or invite testers when changes are pushed to Git.
 
+## Current candidate (November 28, 2026)
+
+Apple signing is configured. The exact tested calendar source at
+`cfa7b8396db30f4959a25c1801da520c2ae1f483` produced signed iPhone version
+**1.0.0 (3)**, EAS build
+[`2081af11-cce7-4136-856c-989bd44a3b3a`](https://expo.dev/accounts/itzandrew/projects/kidssync/builds/2081af11-cce7-4136-856c-989bd44a3b3a),
+which finished successfully at 22:19:18 UTC (2:19:18 PM Pacific).
+
+The downloaded IPA passed normal macOS deep/strict code-signature verification.
+Its bundle ID, version, device target, Apple team, explicit matching App Store
+profile, non-debuggable entitlements and profile expiration were checked. The
+archive SHA-256 is
+`95168bb024b0b7ce5bb81649402236ec05b42ce76b020526c0e0a84b493a8e8f`.
+Initial sandbox trust errors also affected an untouched Apple system app;
+verification passed using the normal security service, without changing trust
+or keychain settings. Local receipts are in `/private/tmp/kidssync-ipa-2081af11`.
+
+This archive is technically prepared for an App Store Connect/TestFlight upload.
+**Do not upload it until the publisher gives new approval.** No Apple upload,
+tester invitation, App Review submission or public release has occurred.
+The encryption-compliance flag is unset, so the truthful export-compliance
+answer still needs to be completed in App Store Connect before testing.
+Public launch also requires deployed/live-tested account deletion, completed
+listing/privacy/support information and signed physical-device acceptance.
+See [the exact candidate checks](QA.md#calendar-release-candidate-november-28-2026).
+
 ## Verified setup (November 24, 2026)
 
 - The supplied individual API key successfully read only Apple app `6838889267`,
