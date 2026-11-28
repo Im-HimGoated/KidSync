@@ -23,7 +23,7 @@ automatically after approval. [App Store Connect version draft](https://appstore
 - [x] Select build 4 for the public version draft.
 - [x] Approve the eight English screenshots for build 4. The approved order and
   package verification are in [screenshot preparation](#app-store-screenshot-preparation-november-28-2026).
-- [ ] Upload the approved screenshots in order and verify them in the English listing.
+- [x] Upload all eight approved screenshots and verify their order in the English (US) iPhone listing.
 - [ ] Finish and publish the data collection questionnaire in
   [App Privacy](https://appstoreconnect.apple.com/apps/6838889267/distribution/privacy).
 - [ ] Check the final listing with the publisher, then add version 1.0 for review
@@ -228,8 +228,9 @@ References: [Expo first build](https://docs.expo.dev/build/setup/),
 - [x] Approve the selected screenshots for the en-US listing. All eight show
   build 4 features with fictional family data. Each selected file matched its
   manifest hash and the copy in the final ZIP.
-- [ ] Upload the approved set to App Store Connect when the publisher authorizes
-  upload. The latest check found zero screenshot sets in the en-US version draft.
+- [x] Verify the uploaded set in the en-US version 1.0 draft. Apple reported
+  `COMPLETE` for all eight 1320 × 2868 screenshots. Their order, dimensions,
+  file sizes and checksums matched the approved files.
 
 The publisher's local package is `kidssync-app-store-final-916f711-20261128`.
 The approved ZIP has SHA-256 `dbf4ea0134ffc0441aefa052a8ba03231c911d1c1a84a94955d93b241c2678c2`.
