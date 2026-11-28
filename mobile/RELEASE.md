@@ -8,7 +8,29 @@ numbers and the exact submission target. It contains no private key, credential
 path or Apple account login. It does not start builds, upload anything, submit an
 App Review request or invite testers when changes are pushed to Git.
 
-## Current candidate (November 28, 2026)
+## Version 1.0 launch checklist (November 28, 2026)
+
+The US iPhone release under Coding Minds, Inc. is in **Prepare for Submission**.
+Apple's version draft has **1.0.0 (4)** selected and is configured to release
+automatically after approval. [App Store Connect version draft](https://appstoreconnect.apple.com/apps/6838889267/distribution/ios/version/inflight)
+
+- [x] Upload build 4, record its encryption declaration, and enable internal
+  TestFlight testing. The signed archive passed signature and provisioning checks.
+- [x] Test build 4 on a physical iPhone. Andrew confirmed he tested it on his phone.
+- [x] Set the US price to free and complete the listing text, category,
+  copyright, content rights, age-rating answers, and support and privacy links.
+- [x] Save the private App Review contact, instructions, and verified demo login.
+- [x] Select build 4 for the public version draft.
+- [x] Approve the eight English screenshots for build 4. The approved order and
+  package verification are in [screenshot preparation](#app-store-screenshot-preparation-november-28-2026).
+- [ ] Upload the approved screenshots in order and verify them in the English listing.
+- [ ] Finish and publish the data collection questionnaire in
+  [App Privacy](https://appstoreconnect.apple.com/apps/6838889267/distribution/privacy).
+- [ ] Check the final listing with the publisher, then add version 1.0 for review
+  and submit it to Apple.
+- [ ] After Apple approves the submission, verify the public US App Store listing.
+
+## Previous candidate, build 3 (November 28, 2026)
 
 Apple signing is configured. The exact tested calendar source at
 `cfa7b8396db30f4959a25c1801da520c2ae1f483` produced signed iPhone version
@@ -27,17 +49,14 @@ or keychain settings. Local receipts are in `/private/tmp/kidssync-ipa-2081af11`
 
 Apple processed the authorized TestFlight upload of build 3. App Store Connect
 records the publisher-confirmed encryption answer and the internal testing group
-has this build. The same build is selected for iOS version 1.0 under Coding Minds,
-Inc. The English description, keywords, subtitle, Productivity category and
+received this build. It was the first build selected for iOS version 1.0 under
+Coding Minds, Inc. The English description, keywords, subtitle, Productivity category and
 [public support URL](https://kid-sync-delta.vercel.app/support.html) were saved
 and read back from the version draft.
 
 The account-deletion migration and function are live on the shared production
 project. A newly created QA account passed the password-confirmation, deletion
 and cleanup checks. See [production verification](../supabase/functions/delete-account/README.md#production-verification).
-The listing remains in Prepare for Submission. Confirm the publisher's privacy
-and rights disclosures, screenshots, reviewer access and distribution settings
-before submission. Physical-device acceptance is a separate check.
 
 ## Verified setup (November 24, 2026)
 
@@ -190,3 +209,37 @@ References: [Expo first build](https://docs.expo.dev/build/setup/),
 [Expo iOS submission](https://docs.expo.dev/submit/ios/),
 [workflow syntax and manual runs](https://docs.expo.dev/eas/workflows/syntax/),
 [individual-key support](https://github.com/expo/eas-cli/releases/tag/v24.13.0).
+
+## App Store screenshot preparation (November 28, 2026)
+
+- [x] Finalize eight English screenshots in order: Week, Day, Pickups, Details,
+  Sharing, Dashboard, Dark and Appearance.
+- [x] Recapture all eight using the exact app source for iPhone **1.0.0 (4)**,
+  commit `916f71180729b9424213f9895a7f9b2acfd5ed06`, EAS build
+  `6da6afc6-c991-4bd7-a5be-d62b689678fb`. The later `b5206c8` commit changes
+  only the public privacy page; the mobile runtime is unchanged.
+- [x] Use fictional local demo records on a separate iPhone 16 Pro Simulator.
+  These are actual native app components running through Expo Go, with only
+  data and initial presentation state supplied by the capture fixture. Real
+  accounts and production records were untouched.
+- [x] Validate all sixteen final files: eight 1206×2622 PNGs and eight
+  1320×2868 PNGs, RGB without alpha or transparency, with recorded SHA-256
+  hashes. Check the ordered gallery, native framing and ZIP integrity.
+- [x] Approve the selected screenshots for the en-US listing. All eight show
+  build 4 features with fictional family data. Each selected file matched its
+  manifest hash and the copy in the final ZIP.
+- [ ] Upload the approved set to App Store Connect when the publisher authorizes
+  upload. The latest check found zero screenshot sets in the en-US version draft.
+
+The publisher's local package is `kidssync-app-store-final-916f711-20261128`.
+The approved ZIP has SHA-256 `dbf4ea0134ffc0441aefa052a8ba03231c911d1c1a84a94955d93b241c2678c2`.
+Use `kidssync-final-8-app-store.zip` and the `selected/` folders in that package.
+This set supersedes the earlier build 3 selected-eight exports; the original
+20-candidate collection remains an archived design review, not the current
+release asset set. Recheck these screenshots if the pictured app UI changes.
+
+The count, PNG format and dimensions were checked against
+[Apple's screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/).
+The captions describe features visible in the app and make no guaranteed email,
+push-notification or universal-sync claims. Apple review and acceptance remain
+separate from local screenshot preparation.
