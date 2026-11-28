@@ -130,3 +130,22 @@ test('seeded drafts keep user edits and retry identity when props rerender or a 
 });
 
 test.after(() => { Module._load = load; });
+
+test('wrapped Bedtime shortcut fills a reviewable daily plan and only saves on explicit submission', async () => {
+  const submitted = [];
+  const editor = mount({ onSave: async event => { submitted.push(event); return false; } });
+  const shortcuts = find(editor.render(), element => element.props?.label === 'Event shortcuts');
+  assert.ok(shortcuts); assert.equal(shortcuts.props.wrap, true);
+  assert.ok(shortcuts.props.options.some(option => option.value === 'bedtime'));
+  shortcuts.props.onChange('bedtime');
+  assert.equal(editor.field('Activity title'), 'Bedtime');
+  assert.equal(editor.field('Starts'), '19:30');
+  assert.equal(editor.field('Ends'), '20:00');
+  assert.equal(submitted.length, 0);
+  await editor.save();
+  assert.equal(submitted.length, 1);
+  assert.equal(submitted[0].start, '19:30');
+  assert.equal(submitted[0].end, '20:00');
+  assert.equal(submitted[0].recurrence, 'daily');
+  assert.equal(submitted[0].title, 'Bedtime');
+});

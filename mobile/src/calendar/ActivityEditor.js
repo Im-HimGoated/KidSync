@@ -110,17 +110,17 @@ const optionCopy = {
 };
 const eventOptions = ['eventType', 'icon', 'color', 'attendees', 'status', 'travelMinutes', 'bufferBeforeMinutes', 'bufferAfterMinutes'];
 
-function FormChoices({ label, options, value, onChange, disabled, error, onLayout }) {
+function FormChoices({ label, options, value, onChange, disabled, error, onLayout, wrap = false }) {
   const { colors, s } = useEditorStyles();
+  const choices = options.map(option => <Pressable key={String(option.value)} accessibilityRole="button" accessibilityLabel={`${label}: ${option.label}`}
+    accessibilityState={{ selected: value === option.value, disabled: !!disabled }} disabled={disabled} onPress={() => onChange(option.value)}
+    style={({ pressed }) => [s.choice, wrap && s.wrappedChoice, value === option.value && s.choiceSelected, (pressed || disabled) && s.dim]}>
+    <Text style={[s.choiceText, wrap && s.wrappedChoiceText, value === option.value && s.choiceSelectedText]}>{option.label}</Text>
+  </Pressable>);
   return <View onLayout={onLayout} style={s.choiceGroup}>
     <Text style={s.label}>{label}</Text>
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.choiceList} keyboardShouldPersistTaps="handled">
-      {options.map(option => <Pressable key={String(option.value)} accessibilityRole="button" accessibilityLabel={`${label}: ${option.label}`}
-        accessibilityState={{ selected: value === option.value, disabled: !!disabled }} disabled={disabled} onPress={() => onChange(option.value)}
-        style={({ pressed }) => [s.choice, value === option.value && s.choiceSelected, (pressed || disabled) && s.dim]}>
-        <Text style={[s.choiceText, value === option.value && s.choiceSelectedText]}>{option.label}</Text>
-      </Pressable>)}
-    </ScrollView>
+    {wrap ? <View style={s.choiceGrid}>{choices}</View>
+      : <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.choiceList} keyboardShouldPersistTaps="handled">{choices}</ScrollView>}
     {!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
   </View>;
 }
@@ -279,7 +279,7 @@ function EditorBody({ event = null, date, initialDraft, copyDraft, kids = [], ev
       {readOnly && <Text accessibilityRole="alert" style={s.error}>{t.readOnly}</Text>}
       {!!(Object.keys(errors).length > 0 || error || failure) && <View style={s.errorBox}><Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.error}>{error || failure || t.validation}</Text></View>}
       <Field label={t.title} value={text(form.title)} onChangeText={value => change('title', value)} error={fieldError('title')} placeholder={t.titleHint} autoCapitalize="sentences" {...field('title')} {...inputProps} />
-      {!event && <FormChoices label={extra.shortcuts} options={Object.keys(options.templates).map(value => ({ value, label: `${options.templates[value].icon} ${extra[value]}` }))} disabled={locked} onChange={applyTemplate} />}
+      {!event && <FormChoices wrap label={extra.shortcuts} options={Object.keys(options.templates).map(value => ({ value, label: `${options.templates[value].icon} ${extra[value]}` }))} disabled={locked} onChange={applyTemplate} />}
       <FormChoices label={t.person} options={people} value={childValue} disabled={locked} error={fieldError('child')} onChange={value => change('child', value)} onLayout={position('child')} />
       <Field label={t.date} value={text(form.date)} onChangeText={value => change('date', value)} error={fieldError('date')} placeholder={t.dateHint} maxLength={10} autoCapitalize="none" {...field('date')} {...inputProps} />
       <Field label={t.endDate} value={text(form.endDate)} onChangeText={value => change('endDate', value)} error={fieldError('endDate')} placeholder={t.dateHint} maxLength={10} autoCapitalize="none" {...field('endDate')} {...inputProps} />
@@ -435,6 +435,7 @@ const createStyles = colors => StyleSheet.create({
   swatchButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   swatch: { width: 29, height: 29, borderRadius: 15, borderWidth: 4 },
   choice: { minHeight: 44, minWidth: 44, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.input, justifyContent: 'center', alignItems: 'center' },
+  choiceGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, wrappedChoice: { flexGrow: 1, flexBasis: '45%', minWidth: 0, maxWidth: '100%' }, wrappedChoiceText: { flexShrink: 1, textAlign: 'center' },
   choiceSelected: { backgroundColor: colors.primary, borderColor: colors.primary }, choiceText: { color: colors.ink, fontSize: 13, fontWeight: '600' }, choiceSelectedText: { color: colors.onPrimary }, dim: { opacity: 0.5 },
   toggleRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }, toggleLabel: { fontSize: 15, fontWeight: '600', color: colors.ink }, timeRow: { flexDirection: 'row', gap: 12 },
   hint: { color: colors.muted, fontSize: 13, lineHeight: 20, marginTop: -7, marginBottom: 19 }, weekdays: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 }, weekday: { minWidth: 44, minHeight: 44, paddingHorizontal: 8, borderRadius: 12, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: colors.line, backgroundColor: colors.input },

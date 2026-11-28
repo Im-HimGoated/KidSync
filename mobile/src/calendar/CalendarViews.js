@@ -203,14 +203,17 @@ export function FullMonthPage({ date, firstDay = 1, events = [], kids = [], lang
         </Pressable> : <View style={s.fullIconButton} />}
       </View>
       <View style={s.fullNavigation}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t.previousMonth} onPress={() => move(-1)} style={s.fullNavButton}>
-          <ChevronLeft size={20} color={colors.ink} />
-        </Pressable>
+        <View style={s.fullMonthArrows} accessibilityRole="group">
+          <Pressable accessibilityRole="button" accessibilityLabel={t.previousMonth} onPress={() => move(-1)} style={s.fullNavButton}>
+            <ChevronLeft size={20} color={colors.ink} />
+          </Pressable>
+          <View style={s.fullNavDivider} />
+          <Pressable accessibilityRole="button" accessibilityLabel={t.nextMonth} onPress={() => move(1)} style={s.fullNavButton}>
+            <ChevronRight size={20} color={colors.ink} />
+          </Pressable>
+        </View>
         <Pressable accessibilityRole="button" accessibilityLabel={t.today} onPress={() => onMonth?.(new Date())} style={s.fullToday}>
           <Text style={s.fullTodayText}>{t.today}</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={t.nextMonth} onPress={() => move(1)} style={s.fullNavButton}>
-          <ChevronRight size={20} color={colors.ink} />
         </Pressable>
       </View>
     </View>
@@ -281,7 +284,7 @@ function EventBlock({ event, date, kids, language, t, onEvent, style, compact = 
   const segment = calendar.daySegment(event, date, occurrenceStartDate);
   const important = event.importance === 'high' && !cancelled;
   const roomy = !compact && !narrow && style?.width >= 180;
-  const short = !compact && style?.height < 54;
+  const short = !compact && style?.height < 56;
   const detail = roomy && style?.height >= 88
     ? [attendee(event, kids, t), text(event.location)].filter(Boolean).join(' · ') : '';
   const displayTime = roomy && endTime ? `${time} – ${endTime}` : time;
@@ -293,7 +296,7 @@ function EventBlock({ event, date, kids, language, t, onEvent, style, compact = 
       compact && s.compactBlock, style, (pressed || cancelled) && { opacity: 0.6 }]}>
     <View accessible={false} pointerEvents="none" style={[s.blockAccent, { backgroundColor: palette.line }]} />
     <Text style={[s.blockTitle, { color: palette.ink }, roomy && !short && s.roomyBlockTitle, narrow && s.narrowBlockTitle, cancelled && s.cancelled]}
-      numberOfLines={narrow || time || overlapCount ? 1 : 2} ellipsizeMode="tail">
+      numberOfLines={short || narrow || overlapCount ? 1 : 2} ellipsizeMode="tail">
       {important ? '★ ' : ''}{segment?.continuesBefore ? '← ' : ''}{text(event.title) || t.activity}{segment?.continuesAfter ? ' →' : ''}
     </Text>
     {!!(time || overlapCount) && <View style={s.blockMeta}>
@@ -514,9 +517,11 @@ const createStyles = colors => StyleSheet.create({
   fullTitleCopy: { flex: 1, minWidth: 0 }, fullEyebrow: { color: colors.muted, fontSize: 11, lineHeight: 15, fontWeight: '600' },
   fullTitle: { color: colors.ink, fontSize: 24, lineHeight: 30, fontWeight: '700' },
   fullIconButton: { width: 44, height: 44, borderRadius: 13, alignItems: 'center', justifyContent: 'center' }, fullAdd: { backgroundColor: colors.primary },
-  fullNavigation: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
-  fullNavButton: { width: 44, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
-  fullToday: { minHeight: 40, minWidth: 88, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.primarySoft },
+  fullNavigation: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 52 },
+  fullMonthArrows: { flexDirection: 'row', alignItems: 'center', borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
+  fullNavButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  fullNavDivider: { width: 1, height: 20, backgroundColor: colors.line },
+  fullToday: { minHeight: 44, minWidth: 88, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.primarySoft },
   fullTodayText: { color: colors.primary, fontSize: 13, fontWeight: '700' },
   fullScroll: { flex: 1 }, fullScrollContent: { alignItems: 'center', paddingHorizontal: 12, paddingTop: 12, paddingBottom: 28 },
   fullCalendar: { overflow: 'hidden', borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, ...Platform.select({ web: { boxSizing: 'border-box' }, default: {} }) },

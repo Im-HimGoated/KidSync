@@ -40,7 +40,7 @@ test('week grid snaps by day and exposes activity counts without instructional c
   assert.match(views, /style=\{\[s\.dayCount/);
   assert.match(views, /blockTitle: \{ fontSize: 12, lineHeight: 16/);
   assert.match(views, /narrow=\{item\.lanes > 1\}/);
-  assert.match(views, /numberOfLines=\{narrow \|\| time \|\| overlapCount \? 1 : 2\}/);
+  assert.match(views, /numberOfLines=\{short \|\| narrow \|\| overlapCount \? 1 : 2\}/);
   assert.doesNotMatch(views, /<Text style=\{s\.overviewHint\}>/);
 });
 

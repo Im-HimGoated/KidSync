@@ -47,6 +47,17 @@ test('the full-calendar page is bilingual, accessible, and keeps editing permiss
   assert.match(views, /onPress=\{\(\) => onEvent\?\.\(event, day\)\}/);
 });
 
+test('month arrows are grouped separately from Today with full-size touch targets', () => {
+  const navigation = views.match(/<View style=\{s\.fullNavigation\}>([\s\S]*?)<\/View>\s*<\/View>\s*<ScrollView/)[1];
+  assert.match(navigation, /<View style=\{s\.fullMonthArrows\} accessibilityRole="group">/);
+  assert.match(navigation, /<Pressable[^>]*accessibilityLabel=\{t\.previousMonth\}[^>]*onPress=\{\(\) => move\(-1\)\}/);
+  assert.match(navigation, /<Pressable[^>]*accessibilityLabel=\{t\.nextMonth\}[^>]*onPress=\{\(\) => move\(1\)\}/);
+  assert.match(navigation, /<\/View>\s*<Pressable[^>]*accessibilityLabel=\{t\.today\}/);
+  assert.match(views, /fullNavigation: \{[^}]*justifyContent: 'space-between'/);
+  assert.match(views, /fullNavButton: \{ width: 44, height: 44/);
+  assert.match(views, /fullToday: \{ minHeight: 44/);
+});
+
 test('guest month selection stays in Month and exposes the selected-day agenda', () => {
   assert.match(trial, /view === 'month' \? <MonthGrid[^>]*onDate=\{selectDate\}/);
   assert.match(trial, /view === 'month' && <View style=\{styles\.monthAgendaHead\}>/);
