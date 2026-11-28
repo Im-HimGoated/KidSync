@@ -6,7 +6,7 @@ import calendar from '../lib/calendar';
 import model from './model';
 import { ActivityDetails, ActivityEditor } from './ActivityEditor';
 import { CalendarViewPicker, DateStrip, FullMonthPage, WeekGrid } from './CalendarViews';
-import { Button, ChoiceRow, Field, IconButton, personColor, Sheet, useCalendarUi } from './ui';
+import { Button, ChoiceRow, Field, IconButton, personColor, Sheet, useCalendarUi, SectionLayout, CollapsibleSection } from './ui';
 import getCopy, { dateLabel } from './copy';
 import { useAppearance } from '../ui/AppearanceContext';
 import PlanningTools, { planningCopy } from './PlanningTools';
@@ -366,7 +366,7 @@ function CalendarAccount({ userId, account, client, calendars, snapshot, calenda
   const pending = loading && !active;
   const showingFullMonth = fullMonthOpen && !!active;
 
-  return <View style={s.page}>
+  return <SectionLayout language={language} revealKey={JSON.stringify([focusRequest, actionRequest?.id, commentsRequest?.id, activeId])}><View style={s.page}>
     {!showingFullMonth && <View style={s.controls}>
       <View style={s.calendarRow}>
         {onOpenDashboard && <IconButton icon={Home} label={t.dashboard} onPress={onOpenDashboard} />}
@@ -379,6 +379,7 @@ function CalendarAccount({ userId, account, client, calendars, snapshot, calenda
         {!!active && <IconButton icon={SlidersHorizontal} label={language === 'zh' ? '日历工具' : 'Calendar tools'} disabled={busy} onPress={() => open('tools')} />}
         {!active && !!onPreferences && <IconButton icon={Settings2} label={t.openPreferences} onPress={onPreferences} />}
       </View>
+      <CollapsibleSection id="navigation" title={language === 'zh' ? '日期与视图' : 'Dates & view'}>
       <View style={s.dateRow}>
         <Pressable accessibilityRole="button" accessibilityLabel={t.datePicker} onPress={() => { setJump(calendar.dateKey(date)); open('date'); }} style={s.dateButton}>
           <Text numberOfLines={1} ellipsizeMode="tail" style={s.period}>{dateLabel(date, language, { month: 'short', year: 'numeric' })}</Text><ChevronDown size={15} color={colors.muted} />
@@ -386,6 +387,7 @@ function CalendarAccount({ userId, account, client, calendars, snapshot, calenda
         <View style={u.row}><IconButton icon={ChevronLeft} label={t.previousPeriod[view]} onPress={() => selectDate(model.movePeriod(date, view, -1))} /><Pressable accessibilityRole="button" accessibilityLabel={t.goToday} onPress={goToday} style={s.today}><Text style={s.todayText}>{t.today}</Text></Pressable><IconButton icon={ChevronRight} label={t.nextPeriod[view]} onPress={() => selectDate(model.movePeriod(date, view, 1))} /></View>
       </View>
       <CalendarViewPicker view={view} language={language} onChange={changeView} fourDays />
+      </CollapsibleSection>
     </View>}
     {!!notice && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.notice}>{notice}</Text>}
     {!!undo && undo.scopeId === scopeId && <View style={s.undoBanner}><Text style={[u.body, { flex: 1 }]}>{t.deletedUndo}</Text><Button secondary icon={Undo2} disabled={busy} onPress={undoDelete}>{t.undo}</Button><IconButton icon={X} label={t.dismissUndo} disabled={busy} onPress={() => setUndo(null)} /></View>}
@@ -393,15 +395,7 @@ function CalendarAccount({ userId, account, client, calendars, snapshot, calenda
     {showingFullMonth ? <FullMonthPage date={date} firstDay={display.firstDay} events={filtered} kids={kids} language={language}
       calendarName={displayText(active?.name) || t.calendar} canWrite={canWrite} onBack={closeFullMonth} onMonth={selectDate}
       onDate={selectDate} onOpenDay={openMonthDay} onEvent={showEvent} onAdd={addFromMonth} /> : <ScrollView nestedScrollEnabled style={{ flex: 1 }} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.primary} />}>
-      <View style={s.filterBlock}>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: filtersOpen }} accessibilityHint={t.findFilterHint}
-          onPress={() => setFiltersOpen(value => !value)} style={s.filterToggle}>
-          <Search size={19} color={colors.primary} />
-          <View style={s.filterCopy}><Text style={s.filterTitle}>{t.findFilter}</Text><Text style={s.filterHint}>{filtersActive ? t.filtersOn : t.findFilterHint}</Text></View>
-          {!!activeFilterCount && <View style={s.filterCount}><Text style={s.filterCountText}>{activeFilterCount}</Text></View>}
-          <ChevronDown size={18} color={colors.muted} style={filtersOpen && s.filterExpanded} />
-        </Pressable>
-        {filtersOpen && <View style={s.filterPanel}>
+      <CollapsibleSection id="filters" title={filtersActive ? `${t.findFilter} · ${activeFilterCount}` : t.findFilter} defaultCollapsed={!filtersOpen}><View style={s.filterBlock}><View style={s.filterPanel}>
           <View style={s.search}><Search size={18} color={colors.muted} /><TextInput accessibilityLabel={t.search} value={query} onChangeText={setQuery} placeholder={t.searchPlaceholder} placeholderTextColor={colors.muted} style={s.searchInput} autoCorrect={false} returnKeyType="search" />{!!query && <IconButton icon={X} label={t.clear} onPress={() => setQuery('')} />}</View>
           <ChoiceRow label={language === 'zh' ? '活动类别' : 'Event category'} value={category} onChange={setCategory}
             options={holidays.categoryOptions(language)} />
@@ -410,11 +404,12 @@ function CalendarAccount({ userId, account, client, calendars, snapshot, calenda
           {searchActive && <Text style={s.searchScope}>{t.searchScope}</Text>}
           {!!kids.length && <ScrollView horizontal showsHorizontalScrollIndicator={false}><ChoiceRow options={filters} value={person} onChange={setPerson} label={t.everyone} /></ScrollView>}
           {filtersActive && <Button secondary icon={X} onPress={resetFilters}>{t.resetFilters}</Button>}
-        </View>}
+        </View>
       </View>
+      </CollapsibleSection>
       {pending ? <View style={u.empty}><ActivityIndicator color={colors.primary} accessibilityLabel={t.loading} /><Text style={u.body}>{t.loading}</Text></View> : !active ? <View style={u.empty}><CalendarDays size={36} color={colors.primary} /><Text style={[u.heading, s.center]}>{t.noCalendar}</Text><Text style={[u.body, s.center]}>{t.noCalendarBody}</Text>{canCreate && <Button icon={Plus} onPress={() => open('create')}>{t.createCalendar}</Button>}</View> : <>
-        {!searchActive && view !== 'week' && view !== 'four' && <DateStrip date={date} firstDay={display.firstDay} events={filtered} kids={kids}
-          language={language} onDate={selectDate} compact={view !== 'agenda'} />}
+        {!searchActive && view !== 'week' && view !== 'four' && <CollapsibleSection id="dates" title={language === 'zh' ? '日期' : 'Date strip'}><DateStrip date={date} firstDay={display.firstDay} events={filtered} kids={kids}
+          language={language} onDate={selectDate} compact={view !== 'agenda'} /></CollapsibleSection>}
         {!searchActive && ['week', 'day', 'four'].includes(view) && <WeekGrid key={`focus:${acceptedFocusRequest}`}
           date={date} dayOnly={view === 'day'} fourDays={view === 'four'} hideWeekends={hideWeekends} firstDay={display.firstDay} initialHour={focusedHour} events={filtered} kids={kids}
           language={language} onDate={selectDate} onOpenDay={openDay} onEvent={showEvent}
@@ -422,13 +417,15 @@ function CalendarAccount({ userId, account, client, calendars, snapshot, calenda
             selectDate(day);
             open('new', { initialDraft: model.newEventWindow(day, hour, preferences) });
           } : undefined} />}
-        <View style={s.agendaHeading}><Text accessibilityRole="header" style={s.agendaTitle}>{searchActive ? t.searchResults : headerDate}</Text><View style={s.agendaActions}><View style={s.count}><Text style={s.countText}>{shownEvents.length}</Text></View>{commentsAvailable && <IconButton icon={MessageCircle} label={commentsCopy.title} disabled={busy || planningBusy} onPress={() => open('comments')} />}</View></View>
+        <CollapsibleSection id="agenda" title={searchActive ? t.searchResults : headerDate}>
+        <View style={s.agendaHeading}><View style={s.agendaActions}><View style={s.count}><Text style={s.countText}>{shownEvents.length}</Text></View>{commentsAvailable && <IconButton icon={MessageCircle} label={commentsCopy.title} disabled={busy || planningBusy} onPress={() => open('comments')} />}</View></View>
         {shownEvents.length ? shownEvents.map((item, index) => {
           const event = searchActive ? item.event : item;
           const occurrence = searchActive ? calendar.parseDateKey(item.occurrenceDate) : date;
           return <ActivityCard key={`${event.id ?? 'activity'}:${searchActive ? item.occurrenceDate : index}`} event={event} date={occurrence} occurrenceDate={searchActive ? item.occurrenceDate : ''}
             kids={kids} language={language} showDate={searchActive} onPress={() => showEvent(event, occurrence)} />;
         }) : <View style={u.empty}><CalendarDays size={28} color={colors.success} /><Text style={[u.heading, s.center]}>{filtersActive ? t.noResults : t.empty}</Text><Text style={[u.body, s.center]}>{filtersActive ? t.filteredBody : t.emptyBody}</Text>{filtersActive ? <Button secondary icon={X} onPress={resetFilters}>{t.resetFilters}</Button> : canWrite && <Button secondary icon={Plus} onPress={() => open('new')}>{t.add}</Button>}</View>}
+        </CollapsibleSection>
         <View style={s.syncRow}><Text style={s.syncText}>{refreshing ? t.refreshing : t.refresh}</Text><IconButton icon={RefreshCw} label={t.refresh} onPress={refresh} disabled={refreshing || busy} color={colors.muted} /></View>
         {!canWrite && <Text style={[u.body, s.center]}>{isShared && sharedAccess?.stale ? t.sharedStale
           : isShared && (access.setupRequired || sharedBlocked?.code === 'SETUP_REQUIRED') ? t.sharedSetup : t.readOnly}</Text>}
@@ -555,7 +552,7 @@ function CalendarAccount({ userId, account, client, calendars, snapshot, calenda
     </>}
     </Sheet>
     {!sheet && !!message && <View style={s.inlineError}><Text accessibilityRole="alert" style={u.error}>{message}</Text></View>}
-  </View>;
+  </View></SectionLayout>;
 }
 
 function ActivityCard({ event, date, kids, language, onPress, showDate, occurrenceDate }) {

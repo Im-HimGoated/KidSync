@@ -10,7 +10,7 @@ import familyAsync from '../family/async-flow';
 import pickupRequests from '../family/pickup-requests';
 import familyRefresh from '../family/foreground-refresh';
 import schedules from '../../../shared/backend/schedules';
-import { Button, ChoiceRow, Field, IconButton, Sheet, useCalendarUi } from '../calendar/ui';
+import { Button, ChoiceRow, Field, IconButton, Sheet, useCalendarUi, SectionLayout, CollapsibleSection } from '../calendar/ui';
 import { useAppearance, useThemeStyles } from '../ui/AppearanceContext';
 
 export const familyCopy = {
@@ -448,7 +448,7 @@ export default function FamilyScreen({ language = 'en', client, user, calendars 
   const handoffCount = upcoming.filter(item => item.needsAttention).length;
   const visiblePickupPlans = showOtherPlans ? upcoming : upcoming.filter(item => item.needsAttention);
 
-  return <View style={s.page}>
+  return <SectionLayout language={language} revealKey={JSON.stringify([tabRequest?.id, tab, ownerScope])}><View style={s.page}>
     <View style={s.header}><View style={s.flex}><Text accessibilityRole="header" style={s.title}>{t.title}</Text><Text style={s.body}>{t.subtitle}</Text></View><IconButton icon={RefreshCw} label={t.refresh} onPress={() => load({ pull: true })} disabled={refreshing || !!busy} /></View>
     {calendars.length > 1 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.calendars}>{calendars.map(item => <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected: item.id === calendar?.id }} onPress={() => onSelectCalendar?.(item.id)} style={[s.calendarChip, item.id === calendar?.id && s.calendarSelected]}><Text numberOfLines={1} style={[s.calendarText, item.id === calendar?.id && s.calendarTextSelected]}>{item.name}</Text></Pressable>)}</ScrollView>}
     {!loading && <Text style={s.overview}>{peopleCount} {peopleCount === 1 ? t.summaryPerson : t.summaryPeople}
@@ -460,24 +460,31 @@ export default function FamilyScreen({ language = 'en', client, user, calendars 
       {!!error && <Text accessibilityRole="alert" style={u.error}>{error}</Text>}
       {!!notice && <Text accessibilityRole="status" style={s.notice}>{notice}</Text>}
       {loading ? <ActivityIndicator color={colors.primary} style={s.loader} /> : tab === 'people' ? <>
-        <SectionHeading icon={ShieldCheck} title={t.members} body={t.membersBody} action={ownerCalendar ? beginInvite : null} actionLabel={t.invite} actionDisabled={!!busy} />
+        <CollapsibleSection id="members" title={t.members}>
+        {ownerCalendar && <Button secondary icon={MailPlus} onPress={beginInvite} disabled={!!busy}>{t.invite}</Button>}
         <View style={s.personRow}><View style={s.avatar}><UserRound size={19} color={colors.primary} /></View><View style={s.flex}><Text style={s.rowTitle}>{account.email}</Text><Text style={s.body}>{t.you}</Text></View><Badge tone="good">{t.owner}</Badge></View>
         {members.length ? members.map(member => <Pressable key={member.id} accessibilityRole="button" onPress={() => { setMemberRole(member.role); setRemoveConfirm(false); setSheetError(''); presentSheet({ type: 'member', member }); }} style={({ pressed }) => [s.personRow, pressed && s.pressed]}><View style={s.avatar}><UserRound size={19} color={colors.primary} /></View><View style={s.flex}><Text numberOfLines={1} style={s.rowTitle}>{member.member_email}</Text><Text style={s.body}>{statusLabel(member.status, t)}</Text></View><Badge tone={member.status === 'active' ? 'good' : 'warn'}>{t[member.role] || member.role}</Badge><ChevronRight size={18} color={colors.muted} /></Pressable>) : <EmptyState icon={UsersRound} title={t.noMembers} />}
-        <SectionHeading icon={UserRound} title={t.familyDetails} body={t.familyDetailsBody} />
+        </CollapsibleSection>
+        <CollapsibleSection id="profiles" title={t.familyDetails}>
         <Button secondary icon={MessageCircle} onPress={openOwnerComments} disabled={!ownerCalendar}>{t.openComments}</Button>
         {!!onSaveProfiles && <Button secondary icon={UsersRound} disabled={!ownerCalendar || !!busy}
           onPress={() => presentSheet({ type: 'profiles', original: safeArray(calendar?.data?.kids), ownerScope, calendarId: ownerCalendar.id })}>{t.manageProfiles}</Button>}
+        </CollapsibleSection>
       </> : tab === 'inbox' ? <>
-        <SectionHeading icon={Bell} title={t.yourRequests} body={t.requestsBody} />
         {incomingPickupError && <><Text accessibilityRole="alert" style={u.error}>{t.incomingPickupUnavailable}</Text><Button secondary onPress={() => load({ pull: true })} disabled={refreshing || !!busy}>{t.retryPickups}</Button></>}
+        <CollapsibleSection id="requests" title={t.yourRequests}>
+
         {incomingPickups.length ? incomingPickups.map(({ pickup, calendar: pickupCalendar, event }) => {
           return <View key={pickup.id} style={s.request}><Text style={s.rowTitle}>{event?.title || pickupCalendar?.name || t.pickups}</Text><Text style={s.body}>{dateLabel(pickup.occurrence_date, language)} · {pickupCalendar?.name}</Text>{event ? <View style={s.actions}><Button secondary disabled={!!busy} onPress={() => answerPickup(pickup, 'declined')}>{t.pickupDecline}</Button><Button disabled={!!busy} onPress={() => answerPickup(pickup, 'accepted')}>{t.pickupAccept}</Button></View> : <Text style={u.error}>{t.pickupPlanUnavailable}</Text>}</View>;
         }) : !incomingPickupError && <EmptyState icon={Bell} title={t.noRequests} />}
-        <SectionHeading icon={Inbox} title={t.incoming} body={t.incomingBody} />
+        </CollapsibleSection>
+        <CollapsibleSection id="invites" title={t.incoming}>
         {invitations.length ? invitations.map(invitation => <View key={invitation.id} style={s.invitation}><View style={s.rowTop}><View style={s.flex}><Text style={s.rowTitle}>{invitation.calendar_name}</Text><Text style={s.body}>{t.from}: {invitation.owner_email}</Text></View><Badge tone={invitation.status === 'active' ? 'good' : 'warn'}>{t[invitation.role] || invitation.role}</Badge></View>{!!invitation.invitation_note && <Text style={s.note}>{t.invitationNote}: {invitation.invitation_note}</Text>}{invitation.status === 'pending' ? <View style={s.actions}><Button secondary disabled={!!busy} onPress={() => respondInvitation(invitation, 'declined')}>{t.decline}</Button><Button disabled={!!busy} onPress={() => respondInvitation(invitation, 'active')}>{t.accept}</Button></View> : <Button secondary icon={CalendarDays} onPress={() => openShared(invitation)}>{t.openShared}</Button>}</View>) : <EmptyState icon={Inbox} title={t.noInvites} />}
+        </CollapsibleSection>
       </> : <>
-        <SectionHeading icon={UsersRound} title={t.handoff} body={t.handoffBody} />
         {ownerPickupUnavailable && <><Text accessibilityRole="alert" style={u.error}>{t.pickupUnavailable}</Text><Button secondary onPress={() => load({ pull: true })} disabled={refreshing || !!busy}>{t.retryPickups}</Button></>}
+        <CollapsibleSection id="handoffs" title={t.handoff}>
+
         {ownerPickupReady && <>
           {visiblePickupPlans.length ? visiblePickupPlans.map(({ occurrence, pickup }) => {
             const mine = pickup && sameEmail(pickup.assignee_email, account.email);
@@ -490,6 +497,7 @@ export default function FamilyScreen({ language = 'en', client, user, calendars 
           }) : <EmptyState icon={UsersRound} title={t.noPickupEvents} />}
           {upcoming.length > handoffCount && <Button secondary onPress={() => setShowOtherPlans(previous => !previous)}>{showOtherPlans ? t.hideOtherPlans : t.showOtherPlans}</Button>}
         </>}
+        </CollapsibleSection>
       </>}
     </ScrollView>
 
@@ -518,7 +526,7 @@ export default function FamilyScreen({ language = 'en', client, user, calendars 
       {sheet.type === 'shared' && <SharedCalendarContent language={language} t={t} context={sheet.context} comments={comments} commentsLoading={commentsLoading} commentsError={commentsError} comment={comment} setComment={setComment} busy={!!busy} error={sheetError} onPost={postComment} onWebsite={onOpenWebsite} onCalendar={onOpenSharedCalendar ? openSharedInCalendar : null} onPickup={answerPickup} account={account} />}
       {sheet.type === 'comments' && <SharedCalendarContent language={language} t={t} context={sheet.context} comments={comments} commentsLoading={commentsLoading} commentsError={commentsError} comment={comment} setComment={setComment} busy={!!busy} error={sheetError} onPost={postComment} account={account} />}
     </Sheet>}
-  </View>;
+  </View></SectionLayout>;
 }
 
 function SharedCalendarContent({ language, t, context, comments, commentsLoading, commentsError, comment, setComment, busy, error, onPost, onWebsite, onCalendar, onPickup, account }) {

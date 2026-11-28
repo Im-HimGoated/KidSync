@@ -27,9 +27,9 @@ test('dashboard prioritizes primary destinations and progressively reveals tools
   assert.match(home, /primaryAction/);
   assert.match(home, /secondaryAction/);
   assert.match(home, /onPress=\{openCurrentFamily\}/);
-  assert.match(home, /accessibilityState=\{\{ expanded: toolsOpen \}\}/);
+  assert.match(home, /<CollapsibleSection id="tools" title=\{t.tools\} defaultCollapsed/);
   assert.match(home, /toolsHint/);
-  assert.match(home, /toolsOpen && <>/);
+  assert.match(home, /<SectionLayout language=\{language\}/);
   assert.match(home, /accessibilityLabel=\{t\.preferences\}/);
 });
 
@@ -41,8 +41,8 @@ test('signed-in chrome stays compact and only surfaces sync when action is usefu
 
 test('calendar search and person filters use one progressive disclosure', () => {
   assert.match(calendarScreen, /const \[filtersOpen, setFiltersOpen\] = useState\(false\)/);
-  assert.match(calendarScreen, /accessibilityState=\{\{ expanded: filtersOpen \}\}/);
-  assert.match(calendarScreen, /filtersOpen && <View style=\{s\.filterPanel\}>/);
+  assert.match(calendarScreen, /<CollapsibleSection id="filters"/);
+  assert.match(calendarScreen, /defaultCollapsed=\{!filtersOpen\}/);
   assert.match(calendarScreen, /agendaActions[^]*MessageCircle/);
   assert.doesNotMatch(calendarScreen, /commentsAccessRow/);
   assert.match(calendarCopy, /findFilter: 'Search or filter'/);
@@ -55,7 +55,7 @@ test('calendar search and person filters use one progressive disclosure', () => 
 test('mobile Week uses one date header and keeps its timeline height responsive', () => {
   const calendarViews = read('mobile/src/calendar/CalendarViews.js');
   const trialCalendar = read('mobile/src/screens/TrialCalendarScreen.js');
-  assert.match(calendarScreen, /!searchActive && view !== 'week' && view !== 'four' && <DateStrip/);
+  assert.match(calendarScreen, /!searchActive && view !== 'week' && view !== 'four' && <CollapsibleSection[^]*?<DateStrip/);
   assert.match(trialCalendar, /view !== 'week' && <DateStrip/);
   assert.match(calendarViews, /const timelineHeight = Math\.max\(360, Math\.min\(520, windowHeight - \(dayOnly \? 300 : 330\)\)\)/);
   assert.match(calendarViews, /style=\{\[s\.hoursViewport, \{ height: timelineHeight \}\]\}/);
@@ -74,7 +74,7 @@ test('settings choices expose labeled radio groups and navigation badges stay lo
 
 test('family actions and empty states stay visible and informative', () => {
   assert.match(family, /function beginInvite\(\)/);
-  assert.match(family, /action=\{ownerCalendar \? beginInvite : null\}/);
+  assert.match(family, /ownerCalendar && <Button[^]*?onPress=\{beginInvite\}/);
   assert.match(family, /function EmptyState/);
   assert.match(family, /requestsBody/);
   assert.match(family, /members\.filter\(item => item\.status === 'active'\)\.length \+ 1/);

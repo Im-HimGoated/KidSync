@@ -7,7 +7,7 @@ import homeModel from '../home/model';
 import personalTools from '../home/personal-tools';
 import holidays from '../calendar/holidays';
 import calendarHistory from '../calendar/calendar-history';
-import { Button, IconButton, personColor } from '../calendar/ui';
+import { Button, IconButton, personColor, SectionLayout, CollapsibleSection } from '../calendar/ui';
 import { useAppearance, useThemeStyles } from '../ui/AppearanceContext';
 
 const copy = {
@@ -129,7 +129,7 @@ export default function HomeScreen({ language = 'en', calendars = [], calendar, 
   const { colors, palettes } = useAppearance(), styles = useThemeStyles(createStyles);
   const [refreshing, setRefreshing] = useState(false);
   const [changes, setChanges] = useState(null);
-  const [toolMode, setToolMode] = useState(''), [toolQuery, setToolQuery] = useState(''), [toolsOpen, setToolsOpen] = useState(false);
+  const [toolMode, setToolMode] = useState(''), [toolQuery, setToolQuery] = useState('');
   const [personal, setPersonal] = useState(emptyPersonalState), [personalLoading, setPersonalLoading] = useState(false);
   const [personalSaving, setPersonalSaving] = useState(false), [toolNotice, setToolNotice] = useState('');
   const personalRequest = useRef(0), personalScopeRef = useRef(''), sharing = useRef(false);
@@ -284,7 +284,7 @@ export default function HomeScreen({ language = 'en', calendars = [], calendar, 
     onOpenFamily?.();
   }
 
-  return <ScrollView style={styles.page} contentContainerStyle={styles.content}
+  return <SectionLayout language={language}><ScrollView style={styles.page} contentContainerStyle={styles.content}
     keyboardShouldPersistTaps="handled"
     refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.blue} />}>
     <View style={styles.hero}>
@@ -306,7 +306,7 @@ export default function HomeScreen({ language = 'en', calendars = [], calendar, 
 
     {!!error && <View style={styles.error}><AlertCircle size={18} color={colors.red} /><Text accessibilityRole="alert" style={styles.errorText}>{error}</Text></View>}
     {loading ? <ActivityIndicator accessibilityLabel={t.connecting} color={colors.blue} style={styles.loader} /> : <>
-      <View style={styles.metrics}>
+      <CollapsibleSection id="summary" title={language === 'zh' ? '计划概览' : 'At a glance'}><View style={styles.metrics}>
         <View style={styles.metric}><Text style={styles.metricValue}>{model.today.length}</Text><Text style={styles.metricLabel}>{t.today}</Text></View>
         <View style={styles.metric}><Text style={styles.metricValue}>{model.sevenDayCount}</Text><Text style={styles.metricLabel}>{t.weekPlans}</Text><Text style={styles.metricDetail}>{model.daysPlanned} {model.daysPlanned === 1 ? t.plannedDay : t.plannedDays}</Text></View>
         {pickupsUnverified
@@ -316,7 +316,8 @@ export default function HomeScreen({ language = 'en', calendars = [], calendar, 
           : <View style={styles.metric}><Text style={[styles.metricValue, model.handoffCount > 0 && styles.metricWarning]}>{model.handoffCount}</Text><Text style={styles.metricLabel}>{t.handoffs}</Text></View>}
       </View>
 
-      <View style={styles.sectionHeading}><View style={styles.sectionIcon}><Clock3 size={18} color={colors.blue} /></View><View style={styles.sectionCopy}><Text accessibilityRole="header" style={styles.sectionTitle}>{t.next}</Text></View></View>
+      </CollapsibleSection>
+      <CollapsibleSection id="next" title={t.next}>
       {model.nextUp.length ? model.nextUp.slice(0, 1).map(item => <EventRow key={item.key} item={item} featured kids={kids} language={language} t={t} todayKey={todayKey} styles={styles} colors={colors} palettes={palettes} onPress={() => openPlan(item)} />)
         : <View style={styles.empty}>
           <CalendarDays size={28} color={colors.green} />
@@ -324,28 +325,21 @@ export default function HomeScreen({ language = 'en', calendars = [], calendar, 
           {planAction === 'create' && <Text style={styles.emptyBody}>{t.noCalendarBody}</Text>}
           {!!onStartPlan && <Button icon={Plus} style={styles.emptyAction} onPress={onStartPlan}>{planAction === 'create' ? t.createCalendar : t.addPlan}</Button>}
         </View>}
-      {!!calendar && <View style={styles.toolsBlock}>
-        <View style={styles.toolsHeader}><View style={styles.sectionIcon}><CalendarDays size={18} color={colors.primary} /></View>
-          <Text accessibilityRole="header" style={styles.toolsTitle}>{t.holidays}</Text></View>
+      </CollapsibleSection>
+      {!!calendar && <CollapsibleSection id="holidays" title={t.holidays} style={styles.toolsBlock}>
         {upcomingHolidays.map(event => <Pressable key={event.id} accessibilityRole="button" onPress={() => openCurrentDate(event.startDate, null, event.id)} style={({ pressed }) => [styles.toolsHeader, pressed && styles.pressed]}>
           <Text accessible={false}>{event.icon}</Text><View style={styles.sectionCopy}><Text style={styles.toolsTitle}>{event.title}</Text>
             <Text style={styles.metricDetail}>{calendarTools.parseDateKey(event.startDate).toLocaleDateString(language === 'zh' ? 'zh-CN' : 'en-US', { month: 'short', day: 'numeric' })}</Text></View>
           <ChevronRight size={17} color={colors.muted} />
         </Pressable>)}
-      </View>}
-      {!!recent.length && <View style={styles.toolsBlock}>
-        <View style={styles.toolsHeader}><View style={styles.sectionIcon}><CalendarClock size={18} color={colors.primary} /></View>
-          <Text accessibilityRole="header" style={styles.toolsTitle}>{t.updates}</Text></View>
+      </CollapsibleSection>}
+      {!!recent.length && <CollapsibleSection id="updates" title={t.updates} style={styles.toolsBlock}>
         {recent.map((entry, index) => <View key={`${entry.id}:${index}`} style={styles.toolsHeader}><View style={styles.sectionCopy}>
           <Text style={styles.toolsTitle}>{[t.actions[entry.action], entry.title].filter(value => typeof value === 'string').join(' · ')}</Text>
           <Text style={styles.metricDetail}>{typeof entry.actor === 'string' ? entry.actor : ''}</Text></View></View>)}
         {!!onOpenHistory && <Button secondary onPress={onOpenHistory}>{t.history}</Button>}
-      </View>}
-      <View style={[styles.toolsBlock, toolsOpen && styles.toolsBlockOpen]}>
-        <Pressable accessibilityRole="button" accessibilityHint={t.toolsHint} accessibilityState={{ expanded: toolsOpen }} onPress={() => setToolsOpen(value => !value)} style={({ pressed }) => [styles.toolsHeader, pressed && styles.pressed]}>
-          <View style={styles.sectionIcon}><Search size={18} color={colors.primary} /></View><View style={styles.sectionCopy}><Text accessibilityRole="header" style={styles.toolsTitle}>{t.tools}</Text></View><View style={[styles.disclosure, toolsOpen && styles.disclosureOpen]}><ChevronDown size={19} color={colors.primary} /></View>
-        </Pressable>
-        {toolsOpen && <>
+      </CollapsibleSection>}
+      <CollapsibleSection id="tools" title={t.tools} defaultCollapsed style={styles.toolsBlock}>
         <View accessibilityRole="search" style={styles.toolSearch}><Search size={18} color={colors.muted} /><TextInput value={toolQuery}
           onChangeText={value => { setToolQuery(value); if (value) setToolMode(''); }} placeholder={t.searchPlaceholder}
           placeholderTextColor={colors.muted} accessibilityLabel={t.search} returnKeyType="search" style={styles.toolSearchInput} />
@@ -381,32 +375,26 @@ export default function HomeScreen({ language = 'en', calendars = [], calendar, 
         {(toolMode === 'pinned' || toolQuery.trim().length > 0 || (toolMode === 'packing' && packingPlans.length > 0)) &&
           <Text style={styles.deviceNote}>{t.deviceOnly}</Text>}
         {(personalLoading || personalSaving) && <ActivityIndicator accessibilityLabel={t.connecting} size="small" color={colors.primary} />}
-        {!!toolNotice && <Text accessibilityLiveRegion="polite" style={[styles.toolNotice, toolNotice === t.saveFailed || toolNotice === t.shareFailed ? styles.toolNoticeError : null]}>{toolNotice}</Text>}
-        </>}
-      </View>
+      </CollapsibleSection>
+      {!!toolNotice && <Text accessibilityRole={toolNotice === t.saveFailed || toolNotice === t.shareFailed ? "alert" : undefined} accessibilityLiveRegion="polite" style={[styles.toolNotice, toolNotice === t.saveFailed || toolNotice === t.shareFailed ? styles.toolNoticeError : null]}>{toolNotice}</Text>}
 
-      {model.nextUp.length > 1 && <View>
-        <View style={styles.sectionHeading}>
-          <Text accessibilityRole="header" style={styles.sectionTitle}>{t.morePlans}</Text>
-        </View>
+      {model.nextUp.length > 1 && <CollapsibleSection id="upcoming" title={t.morePlans}>
         {model.nextUp.slice(1).map(item => <EventRow key={item.key} item={item} kids={kids} language={language} t={t} todayKey={todayKey} styles={styles} colors={colors} palettes={palettes} onPress={() => openPlan(item)} />)}
-      </View>}
+      </CollapsibleSection>}
 
-      {!pickupsUnverified && model.handoffs.length > 0 && <View style={styles.sectionBlock}>
-        <View style={styles.sectionHeading}><View style={[styles.sectionIcon, styles.warningIcon]}><UsersRound size={18} color={colors.warning} /></View><View style={styles.sectionCopy}><Text accessibilityRole="header" style={styles.sectionTitle}>{t.handoffTitle}</Text><Text style={styles.sectionBody}>{t.handoffBody}</Text></View></View>
+      {!pickupsUnverified && model.handoffs.length > 0 && <CollapsibleSection id="handoffs" title={t.handoffTitle} style={styles.sectionBlock}>
         {model.handoffs.map(item => <EventRow key={`handoff-${item.key}`} item={item} kids={kids} language={language} t={t} todayKey={todayKey} styles={styles} colors={colors} palettes={palettes} warning onPress={() => openCurrentDate(item.dateKey, focusTimeFor(item))} />)}
         <Pressable accessibilityRole="button" onPress={onOpenPickups || openCurrentFamily} style={({ pressed }) => [styles.handoffButton, pressed && styles.pressed]}>
           <UsersRound size={18} color={colors.green} /><Text style={styles.handoffButtonText}>{t.coordinate}</Text><ChevronRight size={18} color={colors.green} />
         </Pressable>
-      </View>}
+      </CollapsibleSection>}
 
-      {model.workload.length > 0 && <View style={styles.sectionBlock}>
-        <View style={styles.sectionHeading}><View style={styles.sectionIcon}><UserRound size={18} color={colors.green} /></View><View style={styles.sectionCopy}><Text accessibilityRole="header" style={styles.sectionTitle}>{t.workload}</Text><Text style={styles.sectionBody}>{t.workloadBody}</Text></View></View>
+      {model.workload.length > 0 && <CollapsibleSection id="rhythm" title={t.workload} style={styles.sectionBlock}>
         <View style={styles.workload}>{model.workload.map(kid => { const palette = personColor({ child: kid.id ?? kid.name }, kids, palettes); const person = kids.find(item => String(item.id) === String(kid.id) || item.name === kid.name); return <View key={String(kid.id ?? kid.name)} style={styles.workloadRow}><View style={[styles.workloadAvatar, { backgroundColor: palette.soft, borderColor: palette.line }]}><Text style={[styles.workloadAvatarText, { color: palette.ink }]}>{person?.avatar || String(kid.name || '?').charAt(0).toUpperCase()}</Text></View><Text numberOfLines={1} style={styles.workloadName}>{kid.name}</Text><View style={styles.workloadTrack}><View style={[styles.workloadBar, { width: `${kid.count ? Math.max(8, kid.count / maxWorkload * 100) : 0}%`, backgroundColor: palette.line }]} /></View><Text style={styles.workloadCount}>{kid.count}</Text></View>; })}</View>
-      </View>}
+      </CollapsibleSection>}
     </>}
 
-  </ScrollView>;
+  </ScrollView></SectionLayout>;
 }
 
 function createStyles(colors) { return StyleSheet.create({

@@ -99,14 +99,14 @@ const optionCopy = {
     before: 'Buffer before (minutes)', after: 'Buffer after (minutes)', bufferInvalid: 'Enter a whole number from 0 to 120.',
     activity: 'Activity', trip: 'Trip', deadline: 'Deadline', birthday: 'Birthday', holiday: 'Holiday',
     confirmed: 'Confirmed', tentative: 'Tentative', cancelled: 'Cancelled', school: 'School', sports: 'Sports', bedtime: 'Bedtime', chores: 'Chores',
-    colors: ['Default', 'Red', 'Yellow', 'Purple', 'Coral', 'Green', 'Orange', 'Teal', 'Gray', 'Indigo', 'Cyan', 'Brown'] },
+    colors: ['By activity', 'Red', 'Yellow', 'Purple', 'Coral', 'Green', 'Orange', 'Teal', 'Gray', 'Indigo', 'Cyan', 'Brown'] },
   zh: { more: '活动选项', shortcuts: '活动快捷模板', duplicate: '复制', type: '活动类型', color: '颜色', icon: '图标',
     attendees: '参与者', status: '状态', travel: '活动前的交通时间', noTravel: '无',
     duration: '活动时长', minutes: '分钟', conflict: '日程冲突', optionInvalid: '请选择可用选项。', iconInvalid: '请输入表情或简短图标。',
     before: '活动前缓冲时间（分钟）', after: '活动后缓冲时间（分钟）', bufferInvalid: '请输入 0 到 120 的整数。',
     activity: '活动', trip: '旅行', deadline: '截止日期', birthday: '生日', holiday: '节日',
     confirmed: '已确认', tentative: '待定', cancelled: '已取消', school: '上学', sports: '体育', bedtime: '睡觉', chores: '家务',
-    colors: ['默认', '红色', '黄色', '紫色', '珊瑚色', '绿色', '橙色', '蓝绿色', '灰色', '靛蓝色', '青色', '棕色'] },
+    colors: ['按活动', '红色', '黄色', '紫色', '珊瑚色', '绿色', '橙色', '蓝绿色', '灰色', '靛蓝色', '青色', '棕色'] },
 };
 const eventOptions = ['eventType', 'icon', 'color', 'attendees', 'status', 'travelMinutes', 'bufferBeforeMinutes', 'bufferAfterMinutes'];
 

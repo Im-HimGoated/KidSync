@@ -1,17 +1,17 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { AccessibilityInfo, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { X } from 'lucide-react-native';
+import { ChevronDown, ChevronUp, X } from 'lucide-react-native';
 import theme from '../ui/theme';
 import { useAppearance } from '../ui/AppearanceContext';
-import eventOptions from './event-options';
+import activityColors from './activity-colors';
+import sectionLayout from '../ui/section-layout';
 
 export const colors = theme.colors;
 export const palettes = theme.lightPalettes;
 export function personColor(event, kids = [], currentPalettes = palettes) {
-  if (event?.isBuiltInHoliday) return currentPalettes.green;
-  const explicit = eventOptions.paletteFor(event?.color);
-  if (explicit) return explicit;
+  const activity = activityColors.activityPalette(event, currentPalettes);
+  if (activity) return activity;
   const kid = (Array.isArray(kids) ? kids : []).find(person => person && (person.name === event?.child
     || (person.id != null && event?.child != null && String(person.id) === String(event.child))));
   return currentPalettes[event?.style] || currentPalettes[kid?.palette] || currentPalettes.blue;
@@ -84,3 +84,47 @@ export function createUiStyles(colors) {
   });
 }
 export const u = createUiStyles(colors);
+
+
+const SectionContext = createContext(null);
+/** Keep headers reachable and retain mounted inputs while their space is released. */
+export function SectionLayout({ language = 'en', revealKey, children }) {
+  const [state, setState] = useState({ sections: {} });
+  const lastReveal = useRef(revealKey);
+  useEffect(() => {
+    if (lastReveal.current !== revealKey) { lastReveal.current = revealKey; setState(sectionLayout.setAll(false)); }
+  }, [revealKey]);
+  const { colors } = useAppearance();
+  const zh = language === 'zh';
+  return <SectionContext.Provider value={{ state, setState, language }}>
+    <View style={{ flex: 1, minHeight: 0 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', paddingHorizontal: 12, backgroundColor: colors.page }}>
+        {[true, false].map(collapsed => <Pressable key={String(collapsed)} accessibilityRole="button"
+          onPress={() => { if (collapsed) Keyboard.dismiss(); setState(sectionLayout.setAll(collapsed)); }}
+          style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', paddingHorizontal: 10, opacity: pressed ? 0.6 : 1 })}>
+          <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '600' }}>{collapsed ? (zh ? '全部收起' : 'Minimize all') : (zh ? '全部展开' : 'Expand all')}</Text>
+        </Pressable>)}
+      </View>
+      {children}
+    </View>
+  </SectionContext.Provider>;
+}
+export function CollapsibleSection({ id, title, children, defaultCollapsed = false, style }) {
+  const context = useContext(SectionContext);
+  const [local, setLocal] = useState({ sections: {} });
+  const { colors } = useAppearance();
+  const { state, setState, language } = context || { state: local, setState: setLocal };
+  const collapsed = sectionLayout.isCollapsed(state, id, defaultCollapsed);
+  const action = language === 'zh' ? (collapsed ? '展开' : '收起') : (collapsed ? 'Expand' : 'Minimize');
+  const Icon = collapsed ? ChevronDown : ChevronUp;
+  return <View style={style}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${action} ${title}`} accessibilityState={{ expanded: !collapsed }}
+      onPress={() => { if (!collapsed) Keyboard.dismiss(); setState(previous => sectionLayout.toggleSection(previous, id, defaultCollapsed)); }}
+      style={({ pressed }) => ({ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 10, opacity: pressed ? 0.6 : 1 })}>
+      <Text style={{ flex: 1, minWidth: 0, color: colors.ink, fontSize: 15, fontWeight: '700', lineHeight: 21 }}>{title}</Text>
+      <Icon size={18} color={colors.primary} />
+    </Pressable>
+    <View style={collapsed ? { display: 'none' } : undefined} accessibilityElementsHidden={collapsed}
+      importantForAccessibility={collapsed ? 'no-hide-descendants' : 'auto'}>{children}</View>
+  </View>;
+}

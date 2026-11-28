@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { ArrowDown, ArrowLeft, ChevronLeft, ChevronRight, Plus } from 'lucide-react-native';
+import { ArrowDown, ArrowLeft, ChevronLeft, ChevronRight, Clock3, Plus } from 'lucide-react-native';
 import calendar from '../lib/calendar';
 import model from './model';
 import getCopy from './copy';
 import weekLayout from './week-layout';
+import timeZone from './time-zone';
 import { personColor } from './ui';
 import { useAppearance } from '../ui/AppearanceContext';
 
@@ -50,6 +51,8 @@ function viewCopy(language) {
     noActivities: zh ? '这一天还没有安排。' : 'Nothing planned for this day.',
     nextEvent: zh ? '跳到下一项活动' : 'Jump to next event',
     next: zh ? '下一项' : 'Next event',
+    time: zh ? '时间' : 'Time',
+    zone: (name, offset) => zh ? `日历时区：${name}，${offset}` : `Calendar time zone: ${name}, ${offset}`,
     more: count => `+${count}`,
   };
 }
@@ -286,19 +289,18 @@ function EventBlock({ event, date, kids, language, t, onEvent, style, compact = 
     important && t.important, overlapCount > 0 && t.overlap(overlapCount)].filter(Boolean).join(', ');
   return <Pressable accessibilityRole="button" accessibilityLabel={label}
     accessibilityHint={overlapCount ? t.openDay : t.details} onPress={() => onEvent?.(event, date, occurrenceStartDate)}
-    style={({ pressed }) => [s.eventBlock, roomy && s.roomyBlock, short && s.shortBlock,
+    style={({ pressed }) => [s.eventBlock, { backgroundColor: palette.soft }, roomy && s.roomyBlock, short && s.shortBlock,
       compact && s.compactBlock, style, (pressed || cancelled) && { opacity: 0.6 }]}>
-    <View accessible={false} pointerEvents="none" style={[StyleSheet.absoluteFillObject, s.blockTint, { backgroundColor: palette.soft }]} />
     <View accessible={false} pointerEvents="none" style={[s.blockAccent, { backgroundColor: palette.line }]} />
-    <Text style={[s.blockTitle, roomy && !short && s.roomyBlockTitle, narrow && s.narrowBlockTitle, cancelled && s.cancelled]}
+    <Text style={[s.blockTitle, { color: palette.ink }, roomy && !short && s.roomyBlockTitle, narrow && s.narrowBlockTitle, cancelled && s.cancelled]}
       numberOfLines={narrow || time || overlapCount ? 1 : 2} ellipsizeMode="tail">
       {important ? '★ ' : ''}{segment?.continuesBefore ? '← ' : ''}{text(event.title) || t.activity}{segment?.continuesAfter ? ' →' : ''}
     </Text>
     {!!(time || overlapCount) && <View style={s.blockMeta}>
-      {!!time && <Text numberOfLines={1} style={[s.blockTime, roomy && !short && s.roomyBlockTime]}>{displayTime}</Text>}
+      {!!time && <Text numberOfLines={1} style={[s.blockTime, { color: palette.ink }, roomy && !short && s.roomyBlockTime]}>{displayTime}</Text>}
       {!!overlapCount && <Text style={[s.overlapCount, { color: palette.ink }]}>+{overlapCount}</Text>}
     </View>}
-    {!!detail && <Text numberOfLines={1} ellipsizeMode="tail" style={s.blockDetail}>{detail}</Text>}
+    {!!detail && <Text numberOfLines={1} ellipsizeMode="tail" style={[s.blockDetail, { color: palette.ink }]}>{detail}</Text>}
   </Pressable>;
 }
 
@@ -357,12 +359,12 @@ export function WeekGrid({ date, firstDay = 1, initialHour = 8, events = [], kid
     return () => clearInterval(timer);
   }, []);
   const today = calendar.dateKey(now);
-  const offset = -selected.getTimezoneOffset();
-  const zone = `GMT${offset < 0 ? '−' : '+'}${String(Math.floor(Math.abs(offset) / 60)).padStart(2, '0')}${offset % 60 ? `:${String(Math.abs(offset) % 60).padStart(2, '0')}` : ''}`;
+  const zone = timeZone.calendarTimeZone(selected, language);
   const clock = minutes => calendar.formatTime(`${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`, language);
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
   const nextTarget = weekLayout.nextTimedTarget(columns, dates.map(calendar.dateKey), selectedKey, today, nowMinutes);
   const hasUntimed = columns.some(column => column.untimed.length);
+  const hasAllDay = columns.some(column => column.allDay.length);
   const timelineHeight = Math.max(360, Math.min(520, windowHeight - (dayOnly ? 300 : 330)));
   const daySwipe = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponderCapture: (_, { dx, dy, numberActiveTouches }) =>
@@ -412,7 +414,7 @@ export function WeekGrid({ date, firstDay = 1, initialHour = 8, events = [], kid
     if (!viewportWidth || dayOnly) return;
     const x = weekLayout.weekOffset(selectedColumn, colWidth, viewportWidth, dates.length);
     for (const ref of [horizontal, headers, allDay, untimed]) ref.current?.scrollTo({ x, animated: false });
-  }, [selectedKey, selectedColumn, dates.length, colWidth, viewportWidth, hasUntimed, dayOnly]);
+  }, [selectedKey, selectedColumn, dates.length, colWidth, viewportWidth, hasAllDay, hasUntimed, dayOnly]);
 
   function openDay(day) { onOpenDay?.(day, verticalOffset.current / HOUR_HEIGHT + 0.5); }
   function jumpToNext() {
@@ -428,20 +430,27 @@ export function WeekGrid({ date, firstDay = 1, initialHour = 8, events = [], kid
     vertical.current?.scrollTo({ y, animated: true });
   }
 
-  return <View {...daySwipe.panHandlers} style={s.weekContainer}
+  return <View style={s.timelineSection}>
+    <View style={s.timelineMeta}>
+      <View accessible accessibilityLabel={t.zone(zone.label, zone.offset)} style={s.timeZoneSummary}>
+        <Clock3 size={14} color={colors.muted} accessible={false} />
+        <Text numberOfLines={2} style={s.timeZoneName}>{zone.label}</Text>
+      </View>
+      {!!nextTarget && <Pressable accessibilityRole="button" accessibilityLabel={t.nextEvent}
+        onPress={jumpToNext} style={s.nextEventButton}><ArrowDown size={15} color={colors.primary} /><Text style={s.nextEventText}>{t.next}</Text></Pressable>}
+    </View>
+    <View {...daySwipe.panHandlers} style={s.weekContainer}
     onLayout={event => setViewportWidth(Math.max(0, event.nativeEvent.layout.width - GUTTER - 2))}>
-    {!!nextTarget && <View style={s.nextEventRow}><Pressable accessibilityRole="button" accessibilityLabel={t.nextEvent}
-      onPress={jumpToNext} style={s.nextEventButton}><ArrowDown size={15} color={colors.primary} /><Text style={s.nextEventText}>{t.next}</Text></Pressable></View>}
-    {!dayOnly && <View style={s.dayHeaders}><View style={s.headerGutter}><Text style={s.zone}>{zone}</Text></View>
+    {!dayOnly && <View style={s.dayHeaders}><View style={s.headerGutter}><Text style={s.timeColumnLabel}>{t.time}</Text></View>
       <ScrollView horizontal ref={headers} {...horizontalProps(headers)} nestedScrollEnabled directionalLockEnabled showsHorizontalScrollIndicator={false} style={s.daysViewport}>
         <View style={[s.dayHeaderColumns, { width: daysWidth }]}>{dates.map((day, index) => {
           const key = calendar.dateKey(day), chosen = key === selectedKey;
           return <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: chosen }}
-            accessibilityLabel={`${formatDate(day, language, { weekday: 'long', month: 'long', day: 'numeric' })}, ${t.activities(dayEvents[index].length)}`}
+            accessibilityLabel={`${formatDate(day, language, { weekday: 'long', month: 'long', day: 'numeric' })}, ${key === today ? `${t.today}, ` : ''}${t.activities(dayEvents[index].length)}`}
             accessibilityHint={onOpenDay ? t.openDay : undefined}
-            onPress={() => onOpenDay ? openDay(day) : onDate?.(day)} style={[s.gridDayHeader, { width: colWidth }, isWeekend(day) && s.weekendDay, chosen && s.currentColumn]}>
+            onPress={() => onOpenDay ? openDay(day) : onDate?.(day)} style={[s.gridDayHeader, { width: colWidth }, isWeekend(day) && s.weekendDay, chosen && s.selectedDayHeader]}>
             <Text style={s.weekday}>{formatDate(day, language, { weekday: 'short' }).replace('周', '')}</Text>
-            <View style={[s.gridDate, chosen && s.selectedDay]}><Text style={[s.dateNumber, key === today && s.todayNumber, chosen && s.selectedText]}>{day.getDate()}</Text></View>
+            <View style={[s.gridDate, key === today && s.gridTodayDate, chosen && s.selectedDay]}><Text style={[s.dateNumber, key === today && s.todayNumber, chosen && s.selectedText]}>{day.getDate()}</Text></View>
             <View accessible={false} style={[s.dayCount, chosen && s.dayCountSelected, !dayEvents[index].length && s.dayCountEmpty]}>
               {!!dayEvents[index].length && <Text style={[s.dayCountText, chosen && s.dayCountTextSelected]}>{dayEvents[index].length}</Text>}
             </View>
@@ -449,9 +458,8 @@ export function WeekGrid({ date, firstDay = 1, initialHour = 8, events = [], kid
         })}</View>
       </ScrollView>
     </View>}
-    {dayOnly && <Text style={s.dayZone}>{zone}</Text>}
-    <NonTimedRow label={t.allDay} rows={columns.map(column => column.allDay)} dates={dates} colWidth={colWidth}
-      scrollRef={allDay} scrollProps={horizontalProps(allDay)} kids={kids} language={language} t={t} onEvent={onEvent} onOpenDay={!dayOnly && onOpenDay ? openDay : undefined} />
+    {hasAllDay && <NonTimedRow label={t.allDay} rows={columns.map(column => column.allDay)} dates={dates} colWidth={colWidth}
+      scrollRef={allDay} scrollProps={horizontalProps(allDay)} kids={kids} language={language} t={t} onEvent={onEvent} onOpenDay={!dayOnly && onOpenDay ? openDay : undefined} />}
     {hasUntimed && <NonTimedRow label={t.untimed} rows={columns.map(column => column.untimed)} dates={dates} colWidth={colWidth}
       scrollRef={untimed} scrollProps={horizontalProps(untimed)} kids={kids} language={language} t={t} onEvent={onEvent} onOpenDay={!dayOnly && onOpenDay ? openDay : undefined} />}
     <ScrollView ref={vertical} style={[s.hoursViewport, { height: timelineHeight }]} nestedScrollEnabled directionalLockEnabled
@@ -468,10 +476,6 @@ export function WeekGrid({ date, firstDay = 1, initialHour = 8, events = [], kid
           <View style={{ width: daysWidth, height: canvasHeight }}>
             {!dayOnly && dates.map((day, index) => isWeekend(day) && calendar.dateKey(day) !== selectedKey && <View key={`weekend:${calendar.dateKey(day)}`}
               pointerEvents="none" style={[s.dayColumn, s.weekendDay, { left: index * colWidth, width: colWidth, height: canvasHeight }]} />)}
-            {!dayOnly && <View pointerEvents="none" style={[s.dayColumn, s.currentColumn, {
-              left: dates.findIndex(day => calendar.dateKey(day) === selectedKey) * colWidth,
-              width: colWidth, height: canvasHeight,
-            }]} />}
             {Array.from({ length: 25 }, (_, hour) => <View accessible={false} pointerEvents="none" key={hour}
               style={[s.hourLine, { top: hour * HOUR_HEIGHT, width: daysWidth }]} />)}
             {dates.map((day, index) => <View key={calendar.dateKey(day)} pointerEvents="box-none"
@@ -496,6 +500,7 @@ export function WeekGrid({ date, firstDay = 1, initialHour = 8, events = [], kid
         </ScrollView>
       </View>
     </ScrollView>
+    </View>
   </View>;
 }
 
@@ -561,19 +566,22 @@ const createStyles = colors => StyleSheet.create({
   monthMore: { color: colors.muted, fontSize: 10, lineHeight: 14, fontWeight: '700' },
   monthDate: { width: 38, minHeight: 44, borderRadius: 13, alignItems: 'center', justifyContent: 'center', gap: 4 },
   monthNumber: { color: colors.ink, fontSize: 15, lineHeight: 20 }, outsideMonth: { color: colors.muted, opacity: 0.65 }, todayNumber: { color: colors.primary, fontWeight: '700' },
-  weekContainer: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: 16, overflow: 'hidden', marginBottom: 14 },
-  nextEventRow: { minHeight: 44, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: 7, borderBottomWidth: 1, borderBottomColor: colors.line },
+  timelineSection: { marginBottom: 14 },
+  timelineMeta: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 3, paddingBottom: 5 },
+  timeZoneSummary: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  timeZoneName: { flexShrink: 1, color: colors.muted, fontSize: 12, lineHeight: 17, fontWeight: '500' },
+  weekContainer: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: 16, overflow: 'hidden' },
   nextEventButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8 },
   nextEventText: { color: colors.primary, fontSize: 12, lineHeight: 17, fontWeight: '700' },
   dayHeaders: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.line },
-  headerGutter: { width: GUTTER, backgroundColor: colors.surface }, daysViewport: { flex: 1 }, dayHeaderColumns: { flexDirection: 'row' },
-  zone: { color: colors.muted, fontSize: 9, textAlign: 'center', marginTop: 8 },
-  dayZone: { color: colors.muted, fontSize: 10, padding: 5, textAlign: 'left' },
+  headerGutter: { width: GUTTER, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }, daysViewport: { flex: 1 }, dayHeaderColumns: { flexDirection: 'row' },
+  timeColumnLabel: { color: colors.muted, fontSize: 10, lineHeight: 14, fontWeight: '600' },
   compactStrip: { marginBottom: 8 },
   compactStripDay: { minWidth: 0, minHeight: 60, gap: 1, borderRadius: 11 },
   stripCount: { color: colors.muted, fontSize: 11, fontVariant: ['tabular-nums'] },
   gridDayHeader: { height: 76, alignItems: 'center', justifyContent: 'center', gap: 1, paddingVertical: 3, borderLeftWidth: 1, borderLeftColor: colors.line },
-  gridDate: { width: 35, height: 35, borderRadius: 12, alignItems: 'center', justifyContent: 'center' }, currentColumn: { backgroundColor: colors.primarySoft },
+  gridDate: { width: 35, height: 35, borderRadius: 12, borderWidth: 1, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
+  gridTodayDate: { borderColor: colors.primary }, selectedDayHeader: { borderBottomWidth: 2, borderBottomColor: colors.primary },
   dayCount: { minWidth: 22, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, backgroundColor: colors.surfaceRaised }, dayCountSelected: { backgroundColor: colors.surface },
   dayCountEmpty: { opacity: 0 },
   dayCountText: { color: colors.muted, fontSize: 10, lineHeight: 13, fontWeight: '700' }, dayCountTextSelected: { color: colors.primary },
@@ -588,7 +596,7 @@ const createStyles = colors => StyleSheet.create({
   nowLine: { position: 'absolute', left: 0, right: 0, height: 2, backgroundColor: colors.error, zIndex: 2, justifyContent: 'center' },
   nowDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.error },
   eventBlock: { backgroundColor: colors.surfaceRaised, borderRadius: 10, paddingVertical: 5, paddingHorizontal: 7, overflow: 'hidden' },
-  blockTint: { opacity: 0.42 }, blockAccent: { position: 'absolute', left: 0, top: 6, bottom: 6, width: 2, borderRadius: 2 },
+  blockAccent: { position: 'absolute', left: 0, top: 6, bottom: 6, width: 3, borderRadius: 2 },
   roomyBlock: { paddingHorizontal: 12, paddingVertical: 7, gap: 3 }, shortBlock: { paddingVertical: 3, paddingHorizontal: 5, borderRadius: 7, gap: 0 },
   compactBlock: { minHeight: 44, justifyContent: 'center' }, blockTitle: { fontSize: 12, lineHeight: 16, fontWeight: '600', color: colors.ink }, narrowBlockTitle: { fontSize: 11, lineHeight: 15 },
   roomyBlockTitle: { fontSize: 15, lineHeight: 20, fontWeight: '600' },

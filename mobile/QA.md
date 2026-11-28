@@ -594,3 +594,42 @@ comments, schedule writes, or notifications were sent in this pass.
   owner-approved public privacy policy; publisher/support contact details and
   approved public URLs have not been supplied. See the deployment instructions
   in `supabase/functions/delete-account/README.md`.
+
+## Calendar release candidate (November 28, 2026)
+
+- Updated six Expo packages to the current SDK 58 recommendations and pinned the
+  compatible `node-forge` toolchain patch. The dependency candidate passed online
+  compatibility checks, Expo Doctor 20/20, a frozen install, 943 repository tests,
+  8 isolated PostgreSQL tests and iOS/Android/web exports. One moderate upstream
+  `minimatch` toolchain advisory remains; no major override was forced.
+- The subsequent calendar candidate adds activity-based default colors, a lighter
+  selected-day band, local timezone labels, conditional empty all-day rows and
+  reversible section minimization. The current cut excludes the separately
+  prepared Welcome and username-sign-in changes.
+- Actual iPhone 16 Pro testing caught an iOS Intl fallback returning bare GMT for
+  a Pacific local offset. Local labels now derive their numeric offset from the
+  selected Date. The corrected isolated candidate passed 959/959 repository
+  tests with zero failures/skips and fresh iOS/Android/web exports. Unchanged
+  backend and dependency checks retain the 8/8 SQL and 20/20 Doctor evidence.
+- Authenticated Expo Go on iPhone 16 Pro, iOS 26.5, verified Day/Week labels and
+  hourly scrolling, an empty Day without an all-day band, Thanksgiving's populated
+  all-day band, Purple selection in an unsaved editor and Cancel/Discard.
+  Three final XCTest runs each passed 1/1. Home search text survived individual
+  and global minimize/expand actions; Family sections and the Pickups target
+  restored, and Home calendar focus revealed the calendar controls. These latter
+  assertions/captures came from broader runs that later failed on selectors;
+  those entire runs are not recorded as passing.
+- The simulator was left on Family / Calendar / Week / Today, English and Light,
+  with search cleared and no unsaved editor. No cloud data, account session or OS
+  settings were changed by the test. Chinese/Dark, physical signed-device tests
+  and populated untimed native rows are not claimed by this pass.
+- Exact source is pinned by
+  `/private/tmp/kidssync-release-cut-20261128-manifest-v2.json`, SHA-256
+  `9d4628fa08176e466eca7fb5fc09d3d90d0fec74e2c0e530685ef6670e7ce5df`.
+  Automated logs use `/private/tmp/kidssync-final-cut-v2-20261128-*`; native
+  results are under `/private/tmp/ks-header-native-20261128`.
+- A baseline signed build succeeded, but this corrected candidate still needs its
+  own signed archive. Apple upload is explicitly on hold until the publisher is
+  notified. Public release also requires deployed account deletion and live
+  acceptance, completed store/privacy/support information and signed-device
+  testing. These simulator and export checks do not clear those launch gates.
