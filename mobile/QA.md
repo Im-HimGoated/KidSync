@@ -633,8 +633,18 @@ comments, schedule writes, or notifications were sent in this pass.
   `cfa7b8396db30f4959a25c1801da520c2ae1f483`. The IPA passed deep/strict code-signature
   verification through the normal macOS security service; bundle/version/team,
   non-debuggable entitlements and the matching unexpired App Store profile were
-  verified. It has not been installed on a physical phone or uploaded to Apple.
-  Apple upload is explicitly on hold until new publisher approval.
-  Public release also requires deployed account deletion and live
-  acceptance, completed store/privacy/support information and signed-device
-  testing. These simulator and export checks do not clear those launch gates.
+  verified. Apple subsequently processed this exact build for TestFlight.
+  It was selected for the Coding Minds public draft after publisher authorization.
+  The signed-device test is still outstanding.
+
+## Production deletion acceptance on November 28, 2026
+
+The production schema matched all six tables and had RLS enabled on each.
+The reviewed migration and Edge Function were deployed with gateway JWT
+verification enabled. An unauthenticated request returned HTTP 401. One new
+confirmed QA account signed in, saved and re-read its own sample schedule,
+received deletion readiness, and had an incorrect password rejected. Successful
+password confirmation deleted the account. A fresh login was rejected and
+scoped database queries returned zero remaining QA users and schedules.
+This exercised the live API used by the clients. The local verification run
+also passed 24 client/handler/erasure tests and eight isolated PostgreSQL tests.

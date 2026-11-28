@@ -25,14 +25,19 @@ Initial sandbox trust errors also affected an untouched Apple system app;
 verification passed using the normal security service, without changing trust
 or keychain settings. Local receipts are in `/private/tmp/kidssync-ipa-2081af11`.
 
-This archive is technically prepared for an App Store Connect/TestFlight upload.
-**Do not upload it until the publisher gives new approval.** No Apple upload,
-tester invitation, App Review submission or public release has occurred.
-The encryption-compliance flag is unset, so the truthful export-compliance
-answer still needs to be completed in App Store Connect before testing.
-Public launch also requires deployed/live-tested account deletion, completed
-listing/privacy/support information and signed physical-device acceptance.
-See [the exact candidate checks](QA.md#calendar-release-candidate-november-28-2026).
+Apple processed the authorized TestFlight upload of build 3. App Store Connect
+records the publisher-confirmed encryption answer and the internal testing group
+has this build. The same build is selected for iOS version 1.0 under Coding Minds,
+Inc. The English description, keywords, subtitle, Productivity category and
+[public support URL](https://kid-sync-delta.vercel.app/support.html) were saved
+and read back from the version draft.
+
+The account-deletion migration and function are live on the shared production
+project. A newly created QA account passed the password-confirmation, deletion
+and cleanup checks. See [production verification](../supabase/functions/delete-account/README.md#production-verification).
+The listing remains in Prepare for Submission. Confirm the publisher's privacy
+and rights disclosures, screenshots, reviewer access and distribution settings
+before submission. Physical-device acceptance is a separate check.
 
 ## Verified setup (November 24, 2026)
 

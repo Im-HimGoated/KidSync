@@ -1,9 +1,13 @@
 # Account deletion deployment and acceptance
 
-This feature is implemented but **not deployed by writing these files**. The
-App Store candidate is not ready until its live readiness check, disposable
-account deletion and signed-device acceptance pass. Existing family accounts
-must not be used to test deletion.
+## Production verification
+
+Deployed on November 28, 2026 to the existing KidsSync project,
+`zddlukukrjdeoeofocud`, with gateway JWT verification enabled. A live test
+using one new, isolated QA account verified authenticated readiness, rejection
+of an incorrect password, confirmed deletion, failed subsequent password login
+and removal of the account and its sample schedule. Physical iPhone UI
+acceptance remains outstanding. Use a new disposable account for future tests.
 
 ## Contract
 
@@ -98,9 +102,6 @@ sign in. Test failure/cancellation and remove only the captured test records.
 
 ## Remaining launch inputs
 
-The native Privacy & your data page is a factual overview, **not** a substitute
-for an owner-approved public privacy policy. No publisher identity, support
-email or approved privacy/support URL was supplied for this slice. Do not
-publish a personal authentication email or invent a working URL. Those public
-launch inputs, deployed backend acceptance, signing and TestFlight-device tests
-remain release gates coordinated by the release-owning chat.
+The iPhone settings include a factual privacy overview. Public launch also needs
+the publisher's approved privacy policy and App Store disclosures. The public
+support page is available at [KidsSync support](https://kid-sync-delta.vercel.app/support.html).
