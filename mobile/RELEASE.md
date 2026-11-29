@@ -10,9 +10,9 @@ App Review request or invite testers when changes are pushed to Git.
 
 ## Version 1.0 launch checklist (November 28, 2026)
 
-The US iPhone release under Coding Minds, Inc. is **Ready for Review**.
-Apple's version draft has **1.0.0 (4)** selected and is configured to release
-automatically after approval. [App Store Connect version draft](https://appstoreconnect.apple.com/apps/6838889267/distribution/ios/version/inflight)
+The US iPhone release under Coding Minds, Inc. is **Waiting for Review**.
+Version 1.0 includes **1.0.0 (4)** and is configured to release automatically
+after approval. [App Review](https://appstoreconnect.apple.com/apps/6838889267/distribution/reviewsubmissions)
 
 - [x] Upload build 4, record its encryption declaration, and enable internal
   TestFlight testing. The signed archive passed signature and provisioning checks.
@@ -34,7 +34,9 @@ automatically after approval. [App Store Connect version draft](https://appstore
 - [x] Add version 1.0 with build 4 to the App Review draft. App Store Connect
   returned **Ready for Review** for the version, draft item and submission,
   with an empty submission date. [App Review](https://appstoreconnect.apple.com/apps/6838889267/distribution/reviewsubmissions)
-- [ ] Submit that draft to Apple for App Review.
+- [x] Submit version 1.0, build 4, for App Review. Apple recorded the submission
+  on November 28, 2026 at 5:43 p.m. PST and confirmed **Waiting for Review**
+  for both the submission and the app version.
 - [ ] After Apple approves the submission, verify the public US App Store listing.
 
 ## Previous candidate, build 3 (November 28, 2026)
