@@ -3559,6 +3559,16 @@
       justify-content: flex-end;
     }
 
+    .invitation-actions button,
+    .recipient-blocks button { min-height: 44px; }
+    .recipient-access-status { margin: 0 20px 14px; color: var(--ink); font-size: 13px; }
+    .recipient-access-status:empty { display: none; }
+    .recipient-blocks { margin: 0 20px 20px; padding-top: 14px; border-top: 1px solid var(--line); }
+    .recipient-blocks h3 { margin: 0 0 7px; color: var(--ink); font-size: 15px; }
+    .recipient-blocks p { color: var(--muted); font-size: 13px; }
+    .recipient-block-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+    .recipient-block-row span { min-width: 0; overflow-wrap: anywhere; }
+
     .remove-kid {
       width: 40px;
       height: 40px;
@@ -11343,6 +11353,13 @@
     </div>
     <p id="invitationDialogDescription" style="padding: 0 20px; color: var(--muted)" data-i18n="invitations.description">Calendar invitations sent to your signed-in email appear here.</p>
     <div class="invitation-list" id="invitationList"></div>
+    <p class="recipient-access-status" id="recipientAccessStatus" role="status" aria-live="polite"></p>
+    <section class="recipient-blocks" id="recipientBlocksPanel" hidden aria-labelledby="recipientBlocksTitle">
+      <h3 id="recipientBlocksTitle" data-i18n="invitations.blockedSenders">Blocked senders</h3>
+      <p data-i18n="invitations.blockedHint">Unblock a sender to allow new invitations. You’ll need to accept a new invitation to rejoin.</p>
+      <div id="recipientBlockList"></div>
+      <button class="ghost-btn" id="refreshRecipientBlocks" type="button" data-i18n="invitations.refreshBlocks">Refresh blocked senders</button>
+    </section>
   </dialog>
 
   <dialog class="share-dialog" id="sharedCalendarDialog">
@@ -11722,6 +11739,7 @@
   <script src="./shared/backend/config.js"></script>
   <script src="./supabase-config.js"></script>
   <script src="./assets/cloud-snapshot-sync.js?v=1"></script>
+  <script src="./assets/recipient-access.js?v=1"></script>
   <script src="./shared/family-profile-links.js?v=1"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="./assets/jspdf.umd.min.js"></script>
@@ -12279,7 +12297,7 @@
         "sharing.viewer": "Viewer",
         "sharing.roleUpdated": "Permission updated.",
         "sharing.ban": "Ban",
-        "sharing.unban": "Restore access",
+        "sharing.unban": "Invite again",
         "sharing.remove": "Remove",
         "sharing.banned": "Banned",
         "sharing.memberAdded": "Person added.",
@@ -12300,6 +12318,23 @@
         "invitations.accept": "Accept",
         "invitations.decline": "Decline",
         "invitations.view": "View calendar",
+        "invitations.leave": "Leave calendar",
+        "invitations.block": "Block sender",
+        "invitations.unblock": "Unblock",
+        "invitations.blockedSenders": "Blocked senders",
+        "invitations.blockedHint": "Unblock a sender to allow new invitations. You’ll need to accept a new invitation to rejoin.",
+        "invitations.refreshBlocks": "Refresh blocked senders",
+        "invitations.noBlocks": "No blocked senders.",
+        "invitations.leaveConfirm": "Leave {calendar}? You’ll lose access to this calendar. The owner can invite you again.",
+        "invitations.blockConfirm": "Block {sender}? You’ll leave all calendars shared by this sender and stop future invitations until you unblock them.",
+        "invitations.unblockConfirm": "Unblock {sender}? They can invite you again. You’ll need to accept a new invitation to rejoin.",
+        "invitations.left": "You left the calendar.",
+        "invitations.blocked": "Sender blocked. Their shared calendars and invitations are no longer available to you.",
+        "invitations.unblocked": "Sender unblocked. You can accept a new invitation from them.",
+        "invitations.accessFailed": "The change could not be confirmed. Refresh and try again.",
+        "invitations.blocksFailed": "Blocked senders could not be loaded. Refresh and try again.",
+        "invitations.blocksUnknown": "The blocked-sender list is unavailable. Refresh to try again.",
+        "invitations.blockUnavailable": "Blocking is not available right now. Try again later or contact support.",
         "invitations.sharedTitle": "Shared Calendar",
         "invitations.readOnly": "This calendar is read-only. The owner’s updates appear here after syncing.",
         "invitations.publicPreview": "You can view this calendar now. Sign in with the invited account to unlock its assigned access.",
@@ -13465,7 +13500,7 @@
         "sharing.viewer": "查看者",
         "sharing.roleUpdated": "权限已更新。",
         "sharing.ban": "暂停访问",
-        "sharing.unban": "恢复访问",
+        "sharing.unban": "重新邀请",
         "sharing.remove": "移除",
         "sharing.banned": "已暂停",
         "sharing.memberAdded": "成员已添加。",
@@ -13486,6 +13521,23 @@
         "invitations.accept": "接受",
         "invitations.decline": "拒绝",
         "invitations.view": "查看日历",
+        "invitations.leave": "退出日历",
+        "invitations.block": "屏蔽邀请人",
+        "invitations.unblock": "取消屏蔽",
+        "invitations.blockedSenders": "已屏蔽的邀请人",
+        "invitations.blockedHint": "取消屏蔽后，对方可以再次邀请你。你需要接受新邀请才能重新加入。",
+        "invitations.refreshBlocks": "刷新屏蔽列表",
+        "invitations.noBlocks": "暂无已屏蔽的邀请人。",
+        "invitations.leaveConfirm": "退出“{calendar}”？你将无法访问此日历。日历所有者仍可以再次邀请你。",
+        "invitations.blockConfirm": "屏蔽 {sender}？你将退出此人共享的所有日历，并在取消屏蔽前停止接收此人的新邀请。",
+        "invitations.unblockConfirm": "取消屏蔽 {sender}？对方可以再次邀请你，你需要接受新邀请才能重新加入。",
+        "invitations.left": "你已退出此日历。",
+        "invitations.blocked": "已屏蔽邀请人。你将无法查看此人共享的日历和邀请。",
+        "invitations.unblocked": "已取消屏蔽，你可以接受对方的新邀请。",
+        "invitations.accessFailed": "无法确认此次更改，请刷新后重试。",
+        "invitations.blocksFailed": "无法加载屏蔽列表，请刷新后重试。",
+        "invitations.blocksUnknown": "屏蔽列表暂不可用，请刷新后重试。",
+        "invitations.blockUnavailable": "暂时无法屏蔽邀请人，请稍后重试或联系支持。",
         "invitations.sharedTitle": "共享日历",
         "invitations.readOnly": "此日历为只读。所有者同步后，最新内容会显示在这里。",
         "invitations.publicPreview": "你现在可以查看此日历。请使用受邀账户登录以解锁相应权限。",
@@ -15352,6 +15404,8 @@
     };
     let calendarMembers = [];
     let calendarInvitations = [];
+    let invitationReadRequest = 0;
+    let recipientBlockState = { scope: "", rows: [], busy: false, loading: false, message: "", request: 0 };
     let sharedCalendarState = null;
     let generatedShareDetails = null;
     let ownerCalendarComments = [];
@@ -20919,7 +20973,7 @@
           const memberId = escapeHtml(member.id || member.member_email);
           const role = normalizeMemberRole(member.role);
           const note = String(member.invitation_note || "").trim();
-          return `<div class="calendar-list-row member-access-row"><span class="member-access-identity"><strong>${escapeHtml(member.member_email)}</strong><small>${escapeHtml(statusLabel(member.status))}${note ? ` · ${escapeHtml(note)}` : ""}</small></span><select class="member-role-select" data-member-id="${memberId}" aria-label="${escapeHtml(t("sharing.permission"))}"><option value="viewer"${role === "viewer" ? " selected" : ""}>${escapeHtml(t("sharing.viewer"))}</option><option value="commenter"${role === "commenter" ? " selected" : ""}>${escapeHtml(t("sharing.commenter"))}</option><option value="editor"${role === "editor" ? " selected" : ""}>${escapeHtml(t("sharing.editor"))}</option></select>${member.invite_token && member.status !== "banned" ? `<button class="small-btn invite-link" type="button" data-member-id="${memberId}">${escapeHtml(t("sharing.copyLink"))}</button>` : ""}<button class="small-btn member-status" type="button" data-member-id="${memberId}">${escapeHtml(member.status === "banned" ? t("sharing.unban") : t("sharing.ban"))}</button><button class="danger-btn member-remove" type="button" data-member-id="${memberId}">${escapeHtml(t("sharing.remove"))}</button></div>`;
+          return `<div class="calendar-list-row member-access-row"><span class="member-access-identity"><strong>${escapeHtml(member.member_email)}</strong><small>${escapeHtml(statusLabel(member.status))}${note ? ` · ${escapeHtml(note)}` : ""}</small></span><select class="member-role-select" data-member-id="${memberId}" aria-label="${escapeHtml(t("sharing.permission"))}"><option value="viewer"${role === "viewer" ? " selected" : ""}>${escapeHtml(t("sharing.viewer"))}</option><option value="commenter"${role === "commenter" ? " selected" : ""}>${escapeHtml(t("sharing.commenter"))}</option><option value="editor"${role === "editor" ? " selected" : ""}>${escapeHtml(t("sharing.editor"))}</option></select>${member.invite_token && ["pending", "active"].includes(member.status) ? `<button class="small-btn invite-link" type="button" data-member-id="${memberId}">${escapeHtml(t("sharing.copyLink"))}</button>` : ""}<button class="small-btn member-status" type="button" data-member-id="${memberId}">${escapeHtml(member.status === "banned" ? t("sharing.unban") : t("sharing.ban"))}</button><button class="danger-btn member-remove" type="button" data-member-id="${memberId}">${escapeHtml(t("sharing.remove"))}</button></div>`;
         }).join("");
       list.querySelectorAll("[data-member-id]").forEach(control => {
         const pending = memberRequests.has(`${calendarStorageKey("members")}:${control.dataset.memberId}`);
@@ -20961,7 +21015,7 @@
     async function showGeneratedShareLink(member, { copy = false } = {}) {
       const status = document.getElementById("shareStatus");
       const scope = calendarStorageKey("members");
-      if (!member?.invite_token) {
+      if (!member?.invite_token || !["pending", "active"].includes(member.status)) {
         status.textContent = t("invitations.linkUnavailable");
         return;
       }
@@ -21081,11 +21135,18 @@
         if (changes.remove) calendarMembers = calendarMembers.filter(item => item.id !== member.id);
         else {
           const current = calendarMembers.find(item => item.id === member.id);
-          if (current) Object.assign(current, changes);
+          if (current) Object.assign(current, changes, { invite_token: "" });
         }
+        if (generatedShareDetails?.email === member.member_email) {
+          generatedShareDetails = null;
+          document.getElementById("generatedShareLink").value = "";
+          document.getElementById("generatedShareLinkRow").hidden = true;
+        }
+        const refreshed = changes.remove || await refreshCloudCalendarMembers();
+        if (scope !== calendarStorageKey("members")) return false;
         let cached = true;
         try { saveCalendarMembers(); } catch (error) { cached = false; reportClientError(error, "member-cache"); }
-        status.textContent = t(!cached ? "sharing.memberCacheWarning" : changes.role ? "sharing.roleUpdated" : "sharing.memberUpdated");
+        status.textContent = t(!refreshed ? "invitations.linkUnavailable" : !cached ? "sharing.memberCacheWarning" : changes.role ? "sharing.roleUpdated" : "sharing.memberUpdated");
         return true;
       } catch (error) {
         reportClientError(error, "member-access");
@@ -21099,7 +21160,7 @@
 
     async function updateMember(memberId) {
       const member = calendarMembers.find(item => (item.id || item.member_email) === memberId);
-      if (member) return persistMemberChange(memberId, { status: member.status === "banned" ? "active" : "banned" });
+      if (member) return persistMemberChange(memberId, { status: member.status === "banned" ? "pending" : "banned" });
     }
 
     async function updateMemberRole(memberId, role) {
@@ -21112,34 +21173,147 @@
       return persistMemberChange(memberId, { remove: true });
     }
 
+    function recipientAccessScope() {
+      const actor = cloudSession?.user;
+      return actor?.id && actor.email ? JSON.stringify([actor.id, normalizeEmail(actor.email)]) : "";
+    }
+
+    function recipientAccessContext() {
+      const scope = recipientAccessScope();
+      if (recipientBlockState.scope !== scope) {
+        recipientBlockState = { scope, rows: [], busy: false, loading: false, message: "", request: 0 };
+      }
+      return recipientBlockState;
+    }
+
+    function renderRecipientBlocks() {
+      const access = recipientAccessContext();
+      const status = document.getElementById("recipientAccessStatus");
+      if (status) status.textContent = access.message;
+      const panel = document.getElementById("recipientBlocksPanel");
+      const list = document.getElementById("recipientBlockList");
+      if (!panel || !list) return;
+      panel.hidden = !access.scope || (!access.rows.length && !access.loading && !access.loadFailed);
+      list.innerHTML = access.rows.map(row => `<div class="recipient-block-row"><span>${escapeHtml(row.owner_email || `${row.owner_id.slice(0, 8)}…`)}</span><button class="ghost-btn recipient-unblock" type="button" data-owner-id="${escapeHtml(row.owner_id)}"${access.busy ? " disabled" : ""}>${escapeHtml(t("invitations.unblock"))}</button></div>`).join("")
+        || `<p>${escapeHtml(t(access.loading ? "save.syncing" : access.loadFailed ? "invitations.blocksUnknown" : "invitations.noBlocks"))}</p>`;
+      list.querySelectorAll(".recipient-unblock").forEach(button => button.addEventListener("click", () => changeRecipientAccess("unblock", button.dataset.ownerId)));
+      const refresh = document.getElementById("refreshRecipientBlocks");
+      if (refresh) refresh.disabled = access.busy || access.loading;
+    }
+
+    async function refreshRecipientBlocks() {
+      const access = recipientAccessContext();
+      if (!access.scope || !cloudClient || !window.KidsSyncRecipientAccess || access.busy || access.loading) return false;
+      const request = ++access.request, actorId = cloudSession.user.id;
+      access.loading = true;
+      renderRecipientBlocks();
+      try {
+        const rows = await window.KidsSyncRecipientAccess.listBlocks(cloudClient, actorId);
+        if (recipientBlockState !== access || access.scope !== recipientAccessScope() || access.request !== request) return false;
+        access.rows = rows;
+        if (access.loadFailed) access.message = "";
+        access.loadFailed = false;
+        renderInvitations();
+        return true;
+      } catch (error) {
+        if (recipientBlockState !== access || access.scope !== recipientAccessScope() || access.request !== request) return false;
+        access.loadFailed = true;
+        access.message = t(["42P01", "PGRST205", "PGRST202"].includes(error?.code) ? "invitations.blockUnavailable" : "invitations.blocksFailed");
+        return false;
+      } finally {
+        if (recipientBlockState === access && access.scope === recipientAccessScope() && access.request === request) {
+          access.loading = false;
+          renderRecipientBlocks();
+        }
+      }
+    }
+
+    async function changeRecipientAccess(action, id) {
+      const access = recipientAccessContext();
+      if (!access.scope || access.busy || !cloudClient || !window.KidsSyncRecipientAccess) return false;
+      const invitation = action === "unblock" ? null : calendarInvitations.find(item => action === "leave" ? item.id === id : item.owner_id === id);
+      const blocked = action === "unblock" ? access.rows.find(row => row.owner_id === id) : null;
+      if (!["leave", "block", "unblock"].includes(action) || (action === "unblock" ? !blocked : !invitation)) return false;
+      const ownerId = blocked?.owner_id || invitation.owner_id;
+      const actorId = cloudSession.user.id;
+      const sender = blocked ? blocked.owner_email || `${ownerId.slice(0, 8)}…` : invitationOwnerLabel(invitation);
+      if (!window.confirm(t(`invitations.${action}Confirm`, { sender, calendar: invitation?.calendar_name || t("calendars.default") }))) return false;
+      const isCurrent = () => recipientBlockState === access && access.scope === recipientAccessScope();
+      if (!isCurrent()) return false;
+      access.busy = true;
+      ++invitationReadRequest;
+      access.loading = false;
+      ++access.request;
+      access.message = t("save.syncing");
+      renderInvitations();
+      let saved = false;
+      try {
+        if (action === "leave") await window.KidsSyncRecipientAccess.leave(cloudClient, invitation.id);
+        else await window.KidsSyncRecipientAccess.setBlocked(cloudClient, ownerId, action === "block", actorId);
+        if (!isCurrent()) return false;
+        if (action === "block") {
+          access.rows = [{ recipient_id: cloudSession.user.id, owner_id: ownerId, owner_email: sender, created_at: new Date().toISOString() }, ...access.rows.filter(row => row.owner_id !== ownerId)];
+        } else if (action === "unblock") access.rows = access.rows.filter(row => row.owner_id !== ownerId);
+        if (action !== "unblock") {
+          const affected = calendarInvitations.filter(item => action === "block" ? item.owner_id === ownerId : item.id === invitation.id);
+          const linked = affected.find(item => item.invite_token && item.invite_token === pendingInviteToken);
+          if (linked) consumeLinkedInvitation(linked.invite_token);
+          calendarInvitations = calendarInvitations.filter(item => !affected.includes(item));
+          if (sharedCalendarState && (action === "block" ? sharedCalendarState.invitation?.owner_id === ownerId : sharedCalendarState.invitation?.id === invitation.id)
+            || (linked && sharedCalendarState?.publicPreview)) clearUnavailableSharedCalendar();
+        }
+        access.message = t(action === "leave" ? "invitations.left" : action === "block" ? "invitations.blocked" : "invitations.unblocked");
+        access.loadFailed = false;
+        saved = true;
+        await refreshInvitations();
+        return isCurrent();
+      } catch (error) {
+        if (isCurrent()) access.message = t(["42P01", "PGRST205", "PGRST202"].includes(error?.code) ? "invitations.blockUnavailable" : "invitations.accessFailed");
+        return false;
+      } finally {
+        if (isCurrent()) {
+          access.busy = false;
+          renderInvitations();
+          if (saved) void refreshRecipientBlocks();
+        }
+      }
+    }
+
     function invitationOwnerLabel(invitation) {
       return invitation.owner_email || `${String(invitation.owner_id).slice(0, 8)}…`;
     }
 
     function renderInvitations() {
+      const access = recipientAccessContext();
+      const invitations = calendarInvitations.filter(invitation => !access.rows.some(row => row.owner_id === invitation.owner_id));
       const list = document.getElementById("invitationList");
       const badge = document.getElementById("invitationBadge");
       const mailboxButton = document.getElementById("openInvitations");
-      const pendingCount = calendarInvitations.filter(invitation => invitationNeedsAcceptance(invitation)).length;
+      const pendingCount = invitations.filter(invitation => invitationNeedsAcceptance(invitation)).length;
       badge.textContent = String(pendingCount);
       badge.hidden = pendingCount === 0;
       mailboxButton.classList.toggle("has-unread", pendingCount > 0);
       mailboxButton.setAttribute("aria-label", pendingCount > 0
         ? `${t("invitations.mailboxAria")}: ${pendingCount} ${t("invitations.new")}`
         : t("invitations.mailboxAria"));
-      if (!calendarInvitations.length) {
+      if (!invitations.length) {
         list.innerHTML = `<p class="invitation-empty">${escapeHtml(t("invitations.empty"))}</p>`;
+        renderRecipientBlocks();
         return;
       }
-      list.innerHTML = calendarInvitations.map(invitation => {
+      list.innerHTML = invitations.map(invitation => {
         const pending = invitationNeedsAcceptance(invitation);
         const active = invitation.status === "active" && invitation.member_user_id === cloudSession?.user?.id;
         const note = String(invitation.invitation_note || "").trim();
         const stateLabel = t(pending ? "invitations.new" : "invitations.accepted");
-        return `<article class="invitation-card${pending ? " is-new" : ""}"><span class="invitation-copy"><span class="mailbox-card-heading"><strong>${escapeHtml(invitation.calendar_name || t("calendars.default"))}</strong><span class="invitation-state${pending ? " is-new" : ""}">${escapeHtml(stateLabel)}</span></span><span>${escapeHtml(t("invitations.from", { email: invitationOwnerLabel(invitation) }))}</span>${note ? `<span>“${escapeHtml(note)}”</span>` : ""}<span class="role-pill">${escapeHtml(memberRoleLabel(invitation.role))}</span></span><span class="invitation-actions">${pending ? `<button class="primary-btn invite-answer" type="button" data-id="${escapeHtml(invitation.id)}" data-status="active">${escapeHtml(t("invitations.accept"))}</button><button class="ghost-btn invite-answer" type="button" data-id="${escapeHtml(invitation.id)}" data-status="declined">${escapeHtml(t("invitations.decline"))}</button>` : ""}${active ? `<button class="primary-btn invite-view" type="button" data-id="${escapeHtml(invitation.id)}">${escapeHtml(t("invitations.view"))}</button>` : ""}</span></article>`;
+        return `<article class="invitation-card${pending ? " is-new" : ""}"><span class="invitation-copy"><span class="mailbox-card-heading"><strong>${escapeHtml(invitation.calendar_name || t("calendars.default"))}</strong><span class="invitation-state${pending ? " is-new" : ""}">${escapeHtml(stateLabel)}</span></span><span>${escapeHtml(t("invitations.from", { email: invitationOwnerLabel(invitation) }))}</span>${note ? `<span>“${escapeHtml(note)}”</span>` : ""}<span class="role-pill">${escapeHtml(memberRoleLabel(invitation.role))}</span></span><span class="invitation-actions">${pending ? `<button class="primary-btn invite-answer" type="button" data-id="${escapeHtml(invitation.id)}" data-status="active">${escapeHtml(t("invitations.accept"))}</button><button class="ghost-btn invite-answer" type="button" data-id="${escapeHtml(invitation.id)}" data-status="declined">${escapeHtml(t("invitations.decline"))}</button>` : ""}${active ? `<button class="primary-btn invite-view" type="button" data-id="${escapeHtml(invitation.id)}">${escapeHtml(t("invitations.view"))}</button><button class="ghost-btn recipient-leave" type="button" data-id="${escapeHtml(invitation.id)}">${escapeHtml(t("invitations.leave"))}</button>` : ""}${pending || active ? `<button class="ghost-btn recipient-block" type="button" data-owner-id="${escapeHtml(invitation.owner_id)}">${escapeHtml(t("invitations.block"))}</button>` : ""}</span></article>`;
       }).join("");
+      list.querySelectorAll("button").forEach(button => { button.disabled = access.busy; });
       list.querySelectorAll(".invite-answer").forEach(button => button.addEventListener("click", () => answerInvitation(button.dataset.id, button.dataset.status)));
       list.querySelectorAll(".invite-view").forEach(button => button.addEventListener("click", () => viewSharedCalendar(button.dataset.id)));
+      list.querySelectorAll(".recipient-leave").forEach(button => button.addEventListener("click", () => changeRecipientAccess("leave", button.dataset.id)));
+      list.querySelectorAll(".recipient-block").forEach(button => button.addEventListener("click", () => changeRecipientAccess("block", button.dataset.ownerId)));
+      renderRecipientBlocks();
     }
 
     function invitationNeedsAcceptance(invitation) {
@@ -21150,13 +21324,15 @@
     async function refreshInvitations() {
       const actor = cloudSession?.user;
       if (!cloudClient || !actor?.id || !actor.email) return false;
+      const request = ++invitationReadRequest;
       try {
         const { data, error } = await cloudClient.from("calendar_members")
           .select("id,owner_id,owner_email,calendar_id,calendar_name,invite_token,invitation_note,status,role,member_user_id,created_at")
           .eq("member_email", normalizeEmail(actor.email))
           .in("status", ["pending", "active"])
           .order("created_at", { ascending: false });
-        if (cloudSession?.user?.id !== actor.id) return false;
+        if (invitationReadRequest !== request || cloudSession?.user?.id !== actor.id
+          || normalizeEmail(cloudSession.user.email || "") !== normalizeEmail(actor.email)) return false;
         if (error) throw error;
         calendarInvitations = Array.isArray(data) ? data : [];
       } catch (error) {
@@ -21164,6 +21340,7 @@
         return false;
       }
       renderInvitations();
+      if (window.KidsSyncRecipientAccess && document.getElementById("invitationsDialog")?.open) void refreshRecipientBlocks();
       revealLinkedInvitation();
       return true;
     }
@@ -22211,6 +22388,7 @@
       await refreshInvitations();
     });
     document.getElementById("closeInvitations").addEventListener("click", () => document.getElementById("invitationsDialog").close());
+    document.getElementById("refreshRecipientBlocks").addEventListener("click", refreshRecipientBlocks);
     document.getElementById("closeSharedCalendar").addEventListener("click", () => document.getElementById("sharedCalendarDialog").close());
     document.getElementById("sharedCalendarDialog").addEventListener("close", event => {
       if (event.currentTarget.open) return;

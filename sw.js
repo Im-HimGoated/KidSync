@@ -1,4 +1,4 @@
-const CACHE_NAME = "kidssync-shell-v152";
+const CACHE_NAME = "kidssync-shell-v153";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -22,6 +22,7 @@ const APP_SHELL = [
   "./assets/dashboard-productivity.js?v=1",
   "./assets/live-sync.js?v=2",
   "./assets/cloud-snapshot-sync.js?v=1",
+  "./assets/recipient-access.js?v=1",
   "./assets/mobile-tool-handoff.js?v=1",
   "./assets/micro-motion.css?v=1",
   "./assets/mobile.css?v=96",

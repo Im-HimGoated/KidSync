@@ -20,7 +20,7 @@ function fixture() {
   const ctx = vm.createContext({
     document: { hidden: false, getElementById: get }, navigator: { onLine: true },
     window: { setInterval: () => 17, clearInterval() {} }, cloudSession: { user: { id: 'recipient' } },
-    calendarInvitations: [invite], sharedCalendarRefreshTimer: null, sharedCalendarRefreshBusy: false,
+    calendarInvitations: [invite], invitationReadRequest: 0, sharedCalendarRefreshTimer: null, sharedCalendarRefreshBusy: false,
     sharedCalendarState: null, sharedCalendarComments: [], sharedCommentDraftScope: '', pendingInviteToken: '', t: key => key,
     URL, location: new URL('https://example.test/?theme=forest#calendar'), history: { state: null, replaceState() {} },
     normalizeEmail: value => value.toLowerCase(), renderInvitations() {},

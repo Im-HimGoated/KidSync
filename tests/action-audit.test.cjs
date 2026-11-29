@@ -111,7 +111,8 @@ function membersFixture() {
   const status = {}, calls = []; let response = Promise.resolve({ error: null });
   const query = { delete() { calls.push('delete'); return this; }, eq() { return this; }, then(resolve, reject) { return response.then(resolve, reject); } };
   const ctx = context({ calendarMembers: [{ id: 'member-1', member_email: 'alex@example.test', role: 'viewer', status: 'active' }],
-    memberRequests: new Set(), cloudSession: { user: { id: 'owner' } }, currentScope: 'family', calendarStorageKey: () => ctx.currentScope,
+    memberRequests: new Set(), generatedShareDetails: null, refreshCloudCalendarMembers: async () => true,
+    cloudSession: { user: { id: 'owner' } }, currentScope: 'family', calendarStorageKey: () => ctx.currentScope,
     isCalendarOwner: () => true, cloudClient: { rpc: (name, data) => { calls.push({ name, data }); return response; }, from: () => query },
     document: { getElementById: () => status }, t, renderMemberList: () => calls.push('render'), saveCalendarMembers: () => calls.push('save'), reportClientError() {}
   }, ['normalizeMemberRole', 'persistMemberChange', 'updateMember', 'updateMemberRole', 'removeMember']);
