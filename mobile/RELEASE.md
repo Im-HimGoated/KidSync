@@ -55,6 +55,18 @@ Apple asked for a physical-device video, the app’s purpose and audience, revie
 - [ ] Add the physical-iPhone recording to the private reviewer Notes and verify the link plays without a login.
 - [ ] Resubmit after the outstanding items are resolved, then check Apple’s decision.
 
+### Build 5 submission owners
+
+| Owner | Deliverable | Completion check |
+| --- | --- | --- |
+| Set up Expo Go (release lead) | Coordinate the production calendar privacy fix, TestFlight handoff and submission decision. | With separate approval for each live action, verify the installed database rules, the build available to testers and the build selected for review. |
+| Identify this | Prepare the eight approved screenshot designs from the build 5 source using fictional data. | Verify order, both iPhone sizes and all eight views against the candidate. Keep the build 4 originals. |
+| Fix scrolling in this area | Prepare the owner and invitee test sheet for Andrew’s iPhone. | Cover two calendars under one owner, editor and viewer permissions, and loss of access to one calendar while the other still works. Record the build and results. |
+| Polish KidsSync web calendar cues | Review reporting, filtering and blocking for shared comments. | Document what a recipient and owner can each do. Give the release lead a recommendation and identify any fix that requires a different binary. |
+| Set up Expo Go and Build kids weekly schedule app | Draft and independently check the private reply to Apple and the physical-iPhone recording script. | Verify each screen label against build 5, identify third-party services and rights, and add the real recording link after filming. |
+| Prevent text from squeezing | Test document import on its separate feature branch using the disposable iPhone simulator. | Save and reopen an activity and verify the responsible person and items. This later feature has its own test and push schedule. |
+| Andrew and the publisher | Authorize production and TestFlight steps, then test and record the selected build on a real iPhone. | Send the recording privately for App Review. Have the release lead verify it plays without sign-in before resubmission. |
+
 ### Physical-iPhone recording guide
 
 Wait for the corrected TestFlight candidate. Use a physical iPhone with the latest public iOS and show the version and build being submitted. The following labels were checked against build 4 and should be confirmed on its replacement. Use fictional names and activities. Have two controlled test accounts available for the sharing demonstration. Keep the reusable Apple reviewer account intact and keep passwords, inboxes and verification codes out of the recording.
