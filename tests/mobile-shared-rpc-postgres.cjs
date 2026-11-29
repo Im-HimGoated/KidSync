@@ -25,6 +25,9 @@ before(async () => {
   await db.exec(`
     create role anon; create role authenticated; create role service_role;
     create schema auth;
+    create table auth.users(id uuid primary key,email text);
+    insert into auth.users values ('${OWNER}','owner@example.com'),('${EDITOR}','editor@example.com'),
+      ('${VIEWER}','viewer@example.com'),('${COMMENTER}','commenter@example.com');
     create function auth.uid() returns uuid language sql stable as
       $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
     create function auth.jwt() returns jsonb language sql stable as
@@ -46,7 +49,7 @@ before(async () => {
 after(async () => { if (db) await db.close(); });
 beforeEach(async () => { await seed(); });
 
-async function account(id = EDITOR, email = id === EDITOR ? 'editor@example.com' : id === VIEWER ? 'viewer@example.com' : 'commenter@example.com') {
+async function account(id = EDITOR, email = id === OWNER ? 'owner@example.com' : id === EDITOR ? 'editor@example.com' : id === VIEWER ? 'viewer@example.com' : 'commenter@example.com') {
   actor = id;
   await db.query("select set_config('request.jwt.claim.sub',$1,false),set_config('request.jwt.claims',$2,false)", [id, JSON.stringify({ email })]);
   await db.exec('set role authenticated');

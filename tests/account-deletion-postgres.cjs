@@ -19,6 +19,7 @@ before(async () => {
   await db.exec(sql('family-coordination.sql'));
   await db.exec(sql('mobile-shared-calendar.sql'));
   await db.exec(sql('account-deletion.sql'));
+  await db.exec(sql('calendar-isolation.sql'));
 });
 after(async () => { if (db) await db.close(); });
 async function actor(id, email) {

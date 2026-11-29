@@ -3,7 +3,7 @@
 KidsSync uses Supabase Auth and row-level-secured data for schedules, recipient-specific sharing links, invitation notes, and calendar comments. Guest mode continues to work without this setup, but cross-device accounts and sharing require it.
 
 1. Create a Supabase project at https://supabase.com/dashboard.
-2. Open **SQL Editor**, paste the contents of `supabase/schema.sql`, and run it.
+2. For a new database, apply `supabase/schema.sql`, then `family-coordination.sql`, `mobile-shared-calendar.sql`, `account-deletion.sql` and finally `calendar-isolation.sql` from the same directory. Use `live-sync.sql` to enable owner schedule notifications.
 3. Open **Project Settings > API** and copy the Project URL and publishable key.
 4. Put those two public values in `shared/backend/config.js` (the web and React Native apps share this file):
 
@@ -29,7 +29,7 @@ The sharing rules are enforced in the database:
 - **Editor** can add, edit, and delete events and can also comment.
 - Anyone with an invitation link can immediately see a sanitized, read-only event preview. The preview excludes emails, comments, invitation notes, account settings, event notes, and unshared calendars.
 - Commenting and editing remain bound to the invited email address, an accepted invitation, and the assigned account role.
-- The public preview RPC uses `SECURITY INVOKER`, column-level grants, and token-scoped RLS. It does not bypass row-level security.
+- Only the owner can read the raw schedule row. Accepted members use the checked calendar RPC and receive activities and profiles from their authorized calendar. The bearer preview is a separate restricted-field projection.
 
 The publishable key is designed for browser use. Never add a `service_role` or secret key to this repository. Access to `family_schedules` is protected by the row-level security policies in `supabase/schema.sql`.
 
@@ -37,11 +37,10 @@ The publishable key is designed for browser use. Never add a `service_role` or s
 
 If the live database predates the current schema, run `supabase/security-advisor-fix.sql` in the KidsSync SQL Editor, then rerun the Security Advisor. It replaces the two owner-managed member update functions with `SECURITY INVOKER` versions, restricts their column grants, and ensures the owner update policy exists. It does not delete calendar data.
 
-Two reviewed functions intentionally remain `SECURITY DEFINER` because they perform narrowly scoped cross-owner operations:
+### Upgrading an existing collaboration database
 
-- `respond_calendar_invitation` binds an invitation to the signed-in recipient after checking the user ID, JWT email, requested status, and invitation row.
-- `update_shared_calendar_activities` updates only one shared calendar's activities after checking the signed-in user is its active editor.
+On a database already running the family coordination and account deletion migrations, reapply `supabase/mobile-shared-calendar.sql` to install the current checked function, then apply `supabase/calendar-isolation.sql`. Each file runs transactionally. The isolation migration closes shared raw reads for all clients as soon as it commits. Owner sync continues. Updated web and phone clients use `mutate_shared_calendar_activities_checked` for member reads and edits. Older clients that relied on direct shared reads or the retired whole-array writer may show an unavailable shared calendar or edit until upgraded.
 
-Both functions use an empty `search_path`, fully qualified table names, explicit input validation, and execution grants limited to `authenticated`. Removing that grant will break invitation acceptance or editor access; moving those operations to a server-side Edge Function is the larger alternative if a zero-finding Advisor report is required.
+`get_shared_calendar_preview` validates the supplied invitation token, membership status and document's calendar identity inside a function with a fixed search path. It returns only the preview fields. Authenticated participation also binds the session to the current Auth user and recipient email. The projection and checked sharing functions have separate execution grants. The migration preserves the existing account-deletion policies and realtime publication.
 
 **Leaked Password Protection Disabled** cannot be resolved on a Free plan. Supabase makes that Auth setting available on Pro and above. Upgrading is a billing decision; do not replace this with a browser-only password check, which cannot enforce the policy for all sign-up and password-change routes.

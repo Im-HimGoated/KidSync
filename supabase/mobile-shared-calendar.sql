@@ -72,6 +72,10 @@ begin
   if actor is null or expected_actor_id is null or actor <> expected_actor_id then
     raise exception using errcode = '42501', message = 'Sign in with the expected account';
   end if;
+  if not exists (select 1 from auth.users u where u.id = actor
+    and nullif(lower(u.email),'') = actor_email) then
+    raise exception using errcode = '42501', message = 'Current account required';
+  end if;
   if shared_calendar_id is null or length(trim(shared_calendar_id)) not between 1 and 300
     or pg_catalog.jsonb_typeof(changes) is distinct from 'array' or pg_catalog.jsonb_array_length(changes) > 20 then
     raise exception using errcode = '22023', message = 'Invalid calendar changes';
@@ -117,6 +121,9 @@ begin
   else
     -- Pre-v2 snapshots have one root calendar. If metadata is present it must
     -- identify only the selected calendar; never fall back from modern data.
+    if doc ? 'activeCalendarId' and doc->>'activeCalendarId' is distinct from shared_calendar_id then
+      raise exception using errcode = 'P0002', message = 'Shared calendar not found';
+    end if;
     if doc ? 'calendars' then
       if pg_catalog.jsonb_typeof(doc->'calendars') is distinct from 'array'
         or pg_catalog.jsonb_array_length(doc->'calendars') <> 1
@@ -307,5 +314,5 @@ revoke all on function public.mutate_shared_calendar_activities_checked(uuid,tex
   from public,anon,authenticated,service_role;
 grant execute on function public.mutate_shared_calendar_activities_checked(uuid,text,timestamptz,jsonb,jsonb,uuid) to authenticated;
 comment on function public.mutate_shared_calendar_activities_checked(uuid,text,timestamptz,jsonb,jsonb,uuid) is
-  'Selected-calendar native mutation with locked active editor membership, expected actor/revision, exact originals and checked Undo. Empty changes is a read-only capability probe. Legacy blind writers remain outside this protocol.';
+  'Selected-calendar native mutation with locked active editor membership, expected actor/revision, exact originals and checked Undo. Empty changes is a read-only capability probe. The calendar isolation migration retires the legacy unversioned writer.';
 commit;

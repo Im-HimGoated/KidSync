@@ -21,7 +21,7 @@ test('the owner ban revokes one membership and its preview while independent sha
     create function auth.jwt() returns jsonb language sql stable as
       $$select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb$$;
     grant usage on schema auth to anon, authenticated;`);
-  for (const file of ['schema.sql', 'security-advisor-fix.sql', 'account-deletion.sql']) {
+  for (const file of ['schema.sql', 'security-advisor-fix.sql', 'family-coordination.sql', 'mobile-shared-calendar.sql', 'account-deletion.sql', 'calendar-isolation.sql']) {
     await db.exec(fs.readFileSync(path.join(__dirname, '../supabase', file), 'utf8'));
   }
 
@@ -76,7 +76,7 @@ test('the owner ban revokes one membership and its preview while independent sha
   await assert.rejects(accept(first), /Invitation not found/);
   await assert.rejects(comment(owner, 'After removal'), { code: '42501' });
   assert.deepEqual((await db.query('select body from calendar_comments where owner_id=$1', [owner.id])).rows, []);
-  assert.deepEqual((await db.query('select user_id from family_schedules')).rows, [{ user_id: otherOwner.id }]);
+  assert.deepEqual((await db.query('select user_id from family_schedules')).rows, []);
   await comment(otherOwner, 'Independent shared calendar');
   assert.deepEqual((await db.query('select body from calendar_comments where owner_id=$1', [otherOwner.id])).rows,
     [{ body: 'Independent shared calendar' }]);

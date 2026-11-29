@@ -21534,7 +21534,8 @@
     }
 
     function sharedCalendarAccessEnded(error) {
-      return error?.code === "P0002" || (error?.code === "42501" && error.message === "Active calendar membership required");
+      return error?.code === "P0002" || (error?.code === "42501"
+        && ["Active calendar membership required", "Current account required"].includes(error.message));
     }
 
     function clearUnavailableSharedCalendar() {

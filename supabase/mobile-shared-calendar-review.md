@@ -1,6 +1,8 @@
 # Checked native shared-calendar writes
 
-Migration source: `supabase/mobile-shared-calendar.sql`.
+This is the historical November 3 deployment record. For the subsequent calendar isolation changes, amended checked function and upgrade order, see [cloud setup](../CLOUD_SETUP.md#upgrading-an-existing-collaboration-database).
+
+November 3 migration source: `supabase/mobile-shared-calendar.sql`.
 
 Reviewed SHA-256:
 `35c929503d9afde18a891f50808a1bf6ed5a44bd2ec285f674f58c0d897ce893`.

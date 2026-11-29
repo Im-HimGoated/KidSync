@@ -87,6 +87,17 @@ test('transient failures keep this view retryable, confirmed revocation clears i
   for (const id of ['sharedCommentsPanel', 'addSharedEvent']) assert.equal(get(id).hidden, true);
 });
 
+test('refresh clears the open shared calendar when the database requires a current account', async () => {
+  const { ctx, get } = fixture();
+  await ctx.viewSharedCalendar(invite.id);
+  assert.equal(ctx.sharedCalendarState.shared.activities[0].title, 'Reading');
+  ctx.cloudClient.rpc = async () => ({ error: { code: '42501', message: 'Current account required' } });
+  await ctx.refreshSharedCalendarLive();
+  assert.equal(ctx.sharedCalendarState, null);
+  assert.equal(ctx.sharedCalendarRefreshTimer, null);
+  assert.equal(get('sharedCalendarDescription').textContent, 'invitations.unavailable');
+});
+
 test('a late first-calendar result cannot change another open calendar, and mismatched responses stay unreadable', async () => {
   const { ctx } = fixture();
   let release;

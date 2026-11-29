@@ -3,10 +3,17 @@ begin;
 
 create or replace function public.family_calendar_access(p_owner uuid, p_calendar text, p_edit boolean default false)
 returns boolean language sql stable security definer set search_path = '' as $$
-  select auth.uid() is not null and (auth.uid() = p_owner or exists (
-    select 1 from public.calendar_members m where m.owner_id = p_owner and m.calendar_id = p_calendar
-      and m.member_user_id = auth.uid() and m.status = 'active' and (not p_edit or m.role = 'editor')
-  ));
+  select exists (
+    select 1 from auth.users u
+    where u.id = (select auth.uid()) and u.id = p_owner
+  ) or (
+    select count(*) = 1 and coalesce(bool_and(m.status = 'active'
+      and m.role in ('viewer','commenter','editor') and (not p_edit or m.role = 'editor')),false)
+    from public.calendar_members m join auth.users u on u.id = m.member_user_id
+    where m.owner_id = p_owner and m.calendar_id = p_calendar and u.id = (select auth.uid())
+      and nullif(lower(u.email),'') = lower((select auth.jwt()->>'email'))
+      and lower(m.member_email) = lower(u.email)
+  );
 $$;
 revoke all on function public.family_calendar_access(uuid,text,boolean) from public, anon;
 grant execute on function public.family_calendar_access(uuid,text,boolean) to authenticated;

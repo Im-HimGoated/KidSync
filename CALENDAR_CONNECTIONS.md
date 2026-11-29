@@ -30,9 +30,9 @@ The Microsoft integration vendors `@azure/msal-browser` 5.25.0 and its redirect 
 
 ## Shared pickups and change acknowledgements
 
-1. Apply the existing `supabase/schema.sql` first if the project has not been configured.
-2. Run the additive `supabase/family-coordination.sql` in the project's Supabase SQL editor. It creates tables, RLS policies, narrowly authorized RPCs, and a schedule-change trigger. Re-running it is supported.
-3. Sign in as an owner, invite a second real account, and accept that invitation.
+1. For a new project, follow the migration order in [cloud setup](CLOUD_SETUP.md). For a configured project, follow its [collaboration database upgrade](CLOUD_SETUP.md#upgrading-an-existing-collaboration-database).
+2. The family coordination migration provides the pickup and change tables and the schedule-change trigger. The final calendar isolation migration installs recipient-bound invitation acceptance and calendar-scoped access.
+3. Sign in as an owner, invite a second account, and accept the invitation from that account.
 4. Save an event, open **More > Family coordination > Pickups**, and enter the accepted member's account email. Assignment does not imply acceptance.
 5. The recipient opens the shared calendar from their invitation/mailbox and chooses **Family coordination**. Only that signed-in recipient can accept or decline the request.
 6. Move or edit the event: an accepted pickup returns to awaiting confirmation. Deleting the event cancels its pickup request. Changes recorded after migration appear in the Changes tab; each member acknowledges only as themselves.

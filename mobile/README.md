@@ -92,10 +92,10 @@ Collaboration changes use server-backed helpers and are re-read before the app
 reports success. Invitation links use the native share sheet; KidsSync does not
 claim that an email was sent. Accepted calendars open in the native calendar,
 with owner and calendar IDs kept together so equal IDs cannot cross scopes.
-Viewer and Commenter access stays read-only. Editor saves, occurrence changes and
-Undo require the checked RPC in `supabase/mobile-shared-calendar.sql`. Until that
-additive migration is deployed, calendars remain readable and show that a server
-update is required; the native app never falls back to the older blind writer.
+Viewer and Commenter access stays read-only. Opening a member calendar uses the
+checked RPC in `supabase/mobile-shared-calendar.sql`. Editor saves, occurrence
+changes and Undo use the same RPC. When it is unavailable, the shared calendar
+cannot open. The owner schedule row is reserved for owner sync.
 Shared changes require an online server confirmation and never enter the owner
 offline queue. Foreground catch-up refreshes shared data, removes revoked access,
 and makes interrupted connections read-only until fresh access is confirmed.
@@ -229,12 +229,13 @@ version can still overwrite a snapshot. Native calendar sharing requires the
 existing calendar-member schema and RPCs. Pickup responsibility additionally
 requires `supabase/family-coordination.sql` in the connected project.
 
-Native shared editing additionally requires the reviewed additive
-`supabase/mobile-shared-calendar.sql` migration. Deployment and non-mutating
-verification queries are in `supabase/mobile-shared-calendar-review.md`. This
-source migration does not change table grants or RLS policies and has not been
-applied merely by installing the app. The older web writer remains outside its
-checked protocol; see the review for that concurrency limit.
+For production migration order and compatibility with older clients, see
+[cloud setup](../CLOUD_SETUP.md#upgrading-an-existing-collaboration-database).
+Both web and native members use the checked function. The transactional
+`supabase/calendar-isolation.sql` migration installs owner-only raw reads and
+the invitation preview, and retires the old whole-array writer. The November 3
+checked-function deployment is recorded in
+[the original migration review](../supabase/mobile-shared-calendar-review.md).
 
 ## Run and verify
 
