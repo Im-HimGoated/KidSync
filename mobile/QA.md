@@ -702,3 +702,52 @@ containing these UX changes requires refreshed screenshots.
 One nonblocking copy follow-up from the Chinese appearance review: the built-in
 December 31 New Year's Eve label currently uses `除夕`; distinguish Gregorian
 New Year's Eve from Lunar New Year's Eve in a future localization pass.
+
+## Document-import review safety (November 29, 2026)
+
+This change is isolated on `codex/document-import-review`, based on `90ac00b`.
+It is not included in the frozen signed iPhone version 1.0.0 (5), whose source
+is `b694b3a`.
+
+- Added English/Chinese show/hide-original-text controls to extracted-detail
+  review. Missing responsible-adult and packing information is explicitly
+  identified without inserting invented draft values.
+- Fixed the document-only editor handoff: an omitted source date remains blank
+  instead of inheriting the selected calendar day. The user must choose a date
+  before Save can submit. Explicitly missing clocks also remain blank; all-day
+  imports retain their normal validation. Quick Add, polls and other proposed
+  event flows are unchanged.
+- Functional tests execute the real CalendarScreen review callback and real
+  ActivityEditor change/Save handlers. They cover preserved Coach Chen/packing
+  details and source notes, no implicit submission, missing-date validation and
+  correction, missing clocks, all-day input, and read-only/busy rejection.
+- All **1,010 repository tests passed**, with zero failures or skips. An iOS
+  production bundle export also completed successfully. Local logs are
+  `/private/tmp/kidssync-document-branch-full-tests.log` and
+  `/private/tmp/kidssync-document-branch-ios-export.log`.
+- **Native document acceptance passed** on the released private iPhone 16 Pro
+  simulator (`3ABED4E8-FE17-4F4E-A181-5B3FDCAFE556`, iOS 26.5). Two XCTest
+  cases each executed once with zero failures: `testDocumentImport` (50.385 s)
+  and `testRestartReadback` (4.843 s). The earlier disposable simulator's boot
+  failure was infrastructure-only and is not counted as acceptance.
+- The actual native importer parsed Coach Chen and Water and cleats, showed
+  and hid the original text, and preserved the date and logistics into the
+  real editor. Explicit Save changed the fixture's stored-event count from
+  zero to one. Opening that saved activity showed both logistics fields.
+  A second import with no source date kept Start date blank and blocked Save
+  with “Choose a start date.” A cold process restart then retained exactly
+  one saved activity, with the same responsible adult and packing items.
+- Production importer/editor/backend source hashes matched `b74e5c2`. The
+  fixture used production save functions with persistent AsyncStorage-backed
+  fictional transport; this proves native UI and local persistence, not live
+  Supabase sync or signed physical-device acceptance. No personal simulator,
+  live records, authentication state or build 5 source was changed.
+- Results and screenshots are under
+  `/private/tmp/kidssync-document-native-qa/document-native-final-20261129.xcresult`
+  and `document-restart-final-20261129.xcresult`. A portable evidence summary
+  and three screenshots are outside Git in
+  `/Users/andrew18/.codex/visualizations/2026/10/07/01a118a2-f109-7c82-98b3-9c8a9bd61636/document-import-native-20261129/`.
+  The first healthy-device attempt hit XCTest's 128-character identifier limit
+  before Save; only the private test query changed to an NSPredicate. The two
+  successful reruns above are the accepted evidence; no product correction
+  was needed after the automated source fixes.
