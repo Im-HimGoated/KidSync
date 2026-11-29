@@ -22,6 +22,8 @@ export const documentCopy = {
       recurrence: 'Repeats', repeatInterval: 'Repeat interval', repeatUntil: 'Repeat until', repeatDays: 'Weekdays',
       status: 'Status', importance: 'Importance', travelMinutes: 'Travel minutes' },
     allDay: 'All day', family: 'Everyone',
+    showSource: 'Show original text', hideSource: 'Hide original text',
+    missingLogistics: 'Not found in the text. Add in the editor if needed.',
     values: { activity: 'Activity', holiday: 'Holiday', birthday: 'Birthday', deadline: 'Deadline', trip: 'Trip',
       none: 'Does not repeat', daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly', yearly: 'Yearly',
       tentative: 'Tentative', confirmed: 'Confirmed', cancelled: 'Cancelled', high: 'High', low: 'Low', normal: 'Normal' },
@@ -53,6 +55,8 @@ export const documentCopy = {
       recurrence: '重复', repeatInterval: '重复间隔', repeatUntil: '重复截止日期', repeatDays: '每周日期',
       status: '状态', importance: '重要程度', travelMinutes: '交通时间（分钟）' },
     allDay: '全天', family: '所有人',
+    showSource: '显示原文', hideSource: '收起原文',
+    missingLogistics: '未在原文中找到，可按需在编辑器中补充。',
     values: { activity: '活动', holiday: '节假日', birthday: '生日', deadline: '截止日期', trip: '旅行',
       none: '不重复', daily: '每天', weekly: '每周', monthly: '每月', yearly: '每年',
       tentative: '暂定', confirmed: '已确认', cancelled: '已取消', high: '高', low: '低', normal: '普通' },
@@ -73,6 +77,7 @@ export default function DocumentImport({ language = 'en', kids = [], defaultDura
   const { colors, u } = useCalendarUi(), s = useThemeStyles(createStyles);
   const [source, setSource] = useState(''), [result, setResult] = useState(null);
   const [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  const [showSource, setShowSource] = useState(false);
   const opening = useRef(false), alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -89,6 +94,7 @@ export default function DocumentImport({ language = 'en', kids = [], defaultDura
         setError(t.noDetails);
         return;
       }
+      setShowSource(false);
       setResult(parsed);
     } catch (failure) {
       setError(failure.message === 'DOCUMENT_EMPTY' ? t.empty : failure.message === 'DOCUMENT_TOO_LONG' ? t.tooLong : t.failed);
@@ -128,10 +134,15 @@ export default function DocumentImport({ language = 'en', kids = [], defaultDura
       <Text accessibilityRole="header" style={u.heading}>{t.preview}</Text>
       <View style={s.details}>{Object.entries(t.fields).map(([field, label]) => {
         const value = result.draft[field];
-        if (value == null || value === '' || Array.isArray(value) && !value.length) return null;
+        if (value == null || value === '' || Array.isArray(value) && !value.length) {
+          if (!['responsible', 'items'].includes(field)) return null;
+          return <View key={field} style={s.row}><Text style={u.label}>{label}</Text><Text style={u.body}>{t.missingLogistics}</Text></View>;
+        }
         return <View key={field} style={s.row}><Text style={u.label}>{label}</Text><Text selectable style={u.body}>{display(field, value)}</Text></View>;
       })}{result.draft.allDay && <Text style={u.label}>{t.allDay}</Text>}</View>
       {result.warnings.map(warning => <Text key={warning} style={s.warning}>{t.warnings[warning] || t.failed}</Text>)}
+      <Button secondary disabled={busy} onPress={() => setShowSource(value => !value)}>{showSource ? t.hideSource : t.showSource}</Button>
+      {showSource && <View style={s.details}><Text accessibilityRole="header" style={u.label}>{t.source}</Text><Text selectable style={u.body}>{source}</Text></View>}
       <Text style={u.body}>{t.reviewHint}</Text>
       <Button disabled={busy || typeof onReview !== 'function'} onPress={review}>{busy ? t.opening : t.review}</Button>
       <Button secondary disabled={busy} onPress={() => { setResult(null); setError(''); }}>{t.edit}</Button>

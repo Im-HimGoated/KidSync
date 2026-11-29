@@ -112,3 +112,52 @@ test('Chinese source and warnings remain available before review', () => {
   assert.ok(find(tree, node => node.type === 'Text' && node.props.children === '请在编辑器中选择日期。'));
   assert.equal(app.button('在活动编辑器中核对').props.disabled, true);
 });
+
+test('source preview toggles without changing extracted logistics or handing off a draft', async () => {
+  let received, calls = 0;
+  const app = mount({ onReview: draft => { calls++; received = draft; } });
+  const source = 'Title: Soccer practice\nDate: 2026-11-28\nTime: 4-5 PM\nResponsible adult: Coach Chen\nBring: Water and cleats';
+  app.type(source);
+  app.button('Find event details').props.onPress();
+  assert.equal(find(app.render(), node => node.type === 'Text' && node.props.children === source), null);
+  app.button('Show original text').props.onPress();
+  assert.ok(find(app.render(), node => node.type === 'Text' && node.props.children === source && node.props.selectable));
+  assert.equal(calls, 0);
+  app.button('Hide original text').props.onPress();
+  assert.equal(find(app.render(), node => node.type === 'Text' && node.props.children === source), null);
+  await app.button('Review in event editor').props.onPress();
+  assert.equal(received.responsible, 'Coach Chen');
+  assert.equal(received.items, 'Water and cleats');
+  assert.equal(received.notes, source);
+});
+
+test('missing logistics are explained in both languages without inventing draft values', async () => {
+  for (const language of ['en', 'zh']) {
+    let received;
+    const app = mount({ language, onReview: draft => { received = draft; } });
+    const chinese = language === 'zh';
+    app.type('Title: Appointment\nDate: 2026-11-28\nTime: 4-5 PM');
+    app.button(chinese ? '提取活动详情' : 'Find event details').props.onPress();
+    const tree = app.render();
+    assert.ok(find(tree, node => node.type === 'Text' && node.props.children === (chinese ? '负责人' : 'Responsible adult')));
+    assert.ok(find(tree, node => node.type === 'Text' && node.props.children === (chinese ? '携带物品' : 'What to bring')));
+    assert.ok(find(tree, node => node.type === 'Text' && node.props.children === (chinese ? '未在原文中找到，可按需在编辑器中补充。' : 'Not found in the text. Add in the editor if needed.')));
+    await app.button(chinese ? '在活动编辑器中核对' : 'Review in event editor').props.onPress();
+    assert.ok(!received.responsible);
+    assert.ok(!received.items);
+  }
+});
+
+test('editing and parsing again resets source preview and replaces old logistics', () => {
+  const app = mount({ onReview: () => {} });
+  app.type('Title: Soccer\nResponsible adult: Coach Chen\nBring: Cleats');
+  app.button('Find event details').props.onPress();
+  app.button('Show original text').props.onPress();
+  app.button('Edit source text').props.onPress();
+  app.type('Title: Coding\nResponsible adult: Ms. Lee\nBring: Laptop');
+  app.button('Find event details').props.onPress();
+  assert.ok(app.button('Show original text'));
+  const tree = app.render();
+  assert.ok(find(tree, node => node.type === 'Text' && node.props.children === 'Ms. Lee'));
+  assert.equal(find(tree, node => node.type === 'Text' && node.props.children === 'Coach Chen'), null);
+});

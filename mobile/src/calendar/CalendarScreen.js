@@ -472,8 +472,12 @@ function CalendarAccount({ userId, account, client, calendars, snapshot, calenda
       style={{ flexShrink: 1, display: discardConfirm ? 'none' : 'flex' }}>
       <DocumentImport embedded language={language} kids={kids} defaultDuration={display.defaultEventDuration || 60}
         onDirtyChange={onDirtyChange} onReview={draft => {
-          if (!canWrite) return false;
-          openProposedEvent(draft);
+          if (!canWrite || busy) return false;
+          const importedDate = calendar.parseDateKey(draft.startDate);
+          if (validDate(importedDate)) selectDate(importedDate);
+          // Keep metadata while preserving explicitly missing source dates and
+          // times. The editor must not substitute the calendar's selected day.
+          open('new', { copyDraft: draft, initialDraft: draft });
           return true;
         }} />
     </View>}

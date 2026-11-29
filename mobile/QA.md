@@ -702,3 +702,36 @@ containing these UX changes requires refreshed screenshots.
 One nonblocking copy follow-up from the Chinese appearance review: the built-in
 December 31 New Year's Eve label currently uses `除夕`; distinguish Gregorian
 New Year's Eve from Lunar New Year's Eve in a future localization pass.
+
+## Document-import review safety (November 29, 2026)
+
+This change is isolated on `codex/document-import-review`, based on `90ac00b`.
+It is not included in the frozen signed iPhone version 1.0.0 (5), whose source
+is `b694b3a`.
+
+- Added English/Chinese show/hide-original-text controls to extracted-detail
+  review. Missing responsible-adult and packing information is explicitly
+  identified without inserting invented draft values.
+- Fixed the document-only editor handoff: an omitted source date remains blank
+  instead of inheriting the selected calendar day. The user must choose a date
+  before Save can submit. Explicitly missing clocks also remain blank; all-day
+  imports retain their normal validation. Quick Add, polls and other proposed
+  event flows are unchanged.
+- Functional tests execute the real CalendarScreen review callback and real
+  ActivityEditor change/Save handlers. They cover preserved Coach Chen/packing
+  details and source notes, no implicit submission, missing-date validation and
+  correction, missing clocks, all-day input, and read-only/busy rejection.
+- All **1,010 repository tests passed**, with zero failures or skips. An iOS
+  production bundle export also completed successfully. Local logs are
+  `/private/tmp/kidssync-document-branch-full-tests.log` and
+  `/private/tmp/kidssync-document-branch-ios-export.log`.
+- **Native document acceptance is pending.** A separate disposable iPhone 16 Pro
+  simulator (`70AD2E5D-053F-401B-9861-80B12BF8E1D7`) did not finish its initial
+  iOS boot/Launch Services migration. Bounded device and coordinated host-service
+  recovery did not reach KidsSync. The XCTest runner built, but the document
+  flow did not execute; this is not a passed UI test.
+- Planned native acceptance uses the actual importer, editor and production
+  save functions with persistent local test storage. It must still verify
+  source toggling, parse/review, explicit Save, reopen and process-restart
+  readback. It will not establish live Supabase or physical-device acceptance.
+  No live records or signed-in simulator data were changed by this work.
