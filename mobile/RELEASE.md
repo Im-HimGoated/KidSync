@@ -24,8 +24,9 @@ automatically after approval. [App Store Connect version draft](https://appstore
 - [x] Approve the eight English screenshots for build 4. The approved order and
   package verification are in [screenshot preparation](#app-store-screenshot-preparation-november-28-2026).
 - [x] Upload all eight approved screenshots and verify their order in the English (US) iPhone listing.
-- [ ] Finish and publish the data collection questionnaire in
-  [App Privacy](https://appstoreconnect.apple.com/apps/6838889267/distribution/privacy).
+- [x] Publish the App Privacy questionnaire. App Store Connect confirmed publication
+  by Yu Sun on November 28, 2026. The label lists 12 data types linked to the user
+  for app functionality and none used for tracking. [App Privacy](https://appstoreconnect.apple.com/apps/6838889267/distribution/privacy)
 - [ ] Check the final listing with the publisher, then add version 1.0 for review
   and submit it to Apple.
 - [ ] After Apple approves the submission, verify the public US App Store listing.
