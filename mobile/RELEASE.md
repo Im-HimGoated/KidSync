@@ -27,8 +27,12 @@ automatically after approval. [App Store Connect version draft](https://appstore
 - [x] Publish the App Privacy questionnaire. App Store Connect confirmed publication
   by Yu Sun on November 28, 2026. The label lists 12 data types linked to the user
   for app functionality and none used for tracking. [App Privacy](https://appstoreconnect.apple.com/apps/6838889267/distribution/privacy)
-- [ ] Check the final listing with the publisher, then add version 1.0 for review
-  and submit it to Apple.
+- [x] Check the live version 1.0 listing. Build 4 is valid and selected, all eight
+  screenshots are complete and in order, and the US storefront price is free.
+  The reviewer contact and demo sign-in fields are populated, both public support
+  and privacy pages load, and App Store Connect has enabled **Add for Review**.
+- [ ] Add version 1.0 to a draft submission and verify Apple shows **Ready for Review**.
+- [ ] Submit that draft to Apple for App Review.
 - [ ] After Apple approves the submission, verify the public US App Store listing.
 
 ## Previous candidate, build 3 (November 28, 2026)
