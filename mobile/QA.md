@@ -648,3 +648,57 @@ password confirmation deleted the account. A fresh login was rejected and
 scoped database queries returned zero remaining QA users and schedules.
 This exercised the live API used by the clients. The local verification run
 also passed 24 client/handler/erasure tests and eight isolated PostgreSQL tests.
+
+## Mobile UX quality pass (November 28, 2026)
+
+- Removed the permanent global minimize/expand bar from Home, Family and
+  Calendar. Home and Family retain these actions in their header layout menu;
+  Calendar exposes them in Calendar tools. Individual section headings, mounted
+  drafts, external-navigation reveal behavior and error alerts remain intact.
+- Improved Home's text hierarchy, secondary-text size, event icons, section
+  spacing and narrow-width action labels. The layout menu uses a grid icon so
+  it is visually distinct from calendar preferences.
+- Repaired event-length shortcuts so generated overnight dates are cleared or
+  recomputed when the duration or start date changes. Explicitly entered and
+  persisted multi-day dates remain protected. Templates preserve entered draft
+  content; copied/imported drafts omit inapplicable shortcut controls.
+- Advanced-field validation now registers layout/ref information and reveals
+  the invalid field after its conditional section is mounted. Native testing
+  confirmed the empty Icon field is scrolled into view, focused and visibly
+  marked with its error after Save.
+
+Validation on the final product sources:
+
+- All **988 repository tests passed**, with zero failures or skips. Final log:
+  `/private/tmp/kidssync-ux-release-tests-20261128.log`.
+- iOS, Android and web production bundle exports passed. Final output and log:
+  `/private/tmp/kidssync-ux-release-export-20261128` and the adjacent `.log`.
+- Seven final iPhone 16 Pro Simulator runs each executed one XCTest with zero
+  failures: English Home, Family and Calendar minimize/restore, dark Home,
+  Chinese Home, advanced Icon validation, and duration presets after earlier
+  and later start-date changes. The last two form checks discarded their draft.
+- Earlier long editor runs were interrupted by test keyboard/gesture targeting;
+  they are not counted as passed complete runs. The focused validation and
+  duration runs above completed successfully. Actual-component regression tests
+  cover shortcut preservation, copied drafts and explicit multi-day dates.
+- Independent React Native Web checks at 320px English/Chinese and 390px dark
+  found no horizontal or visible-text overflow. Native appearance captures were
+  visually inspected as well.
+- The combined layout, editor and creator-credit changes passed all 989
+  repository tests. One added editor regression starts a timed trip from the
+  Trip shortcut at 23:30, applies a 90-minute duration, and verifies that Save
+  records 01:00 the following day. Separate cases verify that duration presets
+  preserve a manually entered end date.
+
+Native results and the isolated fictional-data fixture are under
+`/private/tmp/kidssync-ux-20261128`. Source fingerprints and visual evidence are
+outside Git in
+`/Users/andrew18/.codex/visualizations/2026/09/10/01a088a6-60ed-7cd0-95aa-8405cdb2bd08/ux-quality-20261128/`.
+No real account records, invitations, notification permissions or production
+data were changed. This pass did not build or upload a signed release. The
+approved build 4 App Store screenshots remain tied to that build; a release
+containing these UX changes requires refreshed screenshots.
+
+One nonblocking copy follow-up from the Chinese appearance review: the built-in
+December 31 New Year's Eve label currently uses `除夕`; distinguish Gregorian
+New Year's Eve from Lunar New Year's Eve in a future localization pass.

@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ChevronDown, ChevronUp, X } from 'lucide-react-native';
+import { ChevronDown, ChevronUp, LayoutGrid, X } from 'lucide-react-native';
 import theme from '../ui/theme';
 import { useAppearance } from '../ui/AppearanceContext';
 import activityColors from './activity-colors';
@@ -88,7 +88,7 @@ export const u = createUiStyles(colors);
 
 const SectionContext = createContext(null);
 /** Keep headers reachable and retain mounted inputs while their space is released. */
-export function SectionLayout({ language = 'en', revealKey, children }) {
+export function SectionLayout({ language = 'en', revealKey, showControls = true, children }) {
   const [state, setState] = useState({ sections: {} });
   const lastReveal = useRef(revealKey);
   useEffect(() => {
@@ -98,16 +98,57 @@ export function SectionLayout({ language = 'en', revealKey, children }) {
   const zh = language === 'zh';
   return <SectionContext.Provider value={{ state, setState, language }}>
     <View style={{ flex: 1, minHeight: 0 }}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', paddingHorizontal: 12, backgroundColor: colors.page }}>
+      {showControls && <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignSelf: 'flex-end', marginHorizontal: 16, marginBottom: 4, borderRadius: 12, backgroundColor: colors.surfaceRaised, overflow: 'hidden' }}>
         {[true, false].map(collapsed => <Pressable key={String(collapsed)} accessibilityRole="button"
           onPress={() => { if (collapsed) Keyboard.dismiss(); setState(sectionLayout.setAll(collapsed)); }}
-          style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', paddingHorizontal: 10, opacity: pressed ? 0.6 : 1 })}>
-          <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '600' }}>{collapsed ? (zh ? '全部收起' : 'Minimize all') : (zh ? '全部展开' : 'Expand all')}</Text>
+          style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, backgroundColor: pressed ? colors.primarySoft : 'transparent', opacity: pressed ? 0.7 : 1 })}>
+          <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 18, fontWeight: '600' }}>{collapsed ? (zh ? '全部收起' : 'Minimize all') : (zh ? '全部展开' : 'Expand all')}</Text>
         </Pressable>)}
-      </View>
+      </View>}
       {children}
     </View>
   </SectionContext.Provider>;
+}
+/** Global actions can live inside a header sheet or the calendar toolbox. */
+export function SectionLayoutActions({ onApplied, disabled = false, title }) {
+  const context = useContext(SectionContext);
+  const { colors } = useAppearance();
+  if (!context) return null;
+  const zh = context.language === 'zh';
+  return <View style={{ gap: 12 }}>
+    {!!title && <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 16, lineHeight: 23, fontWeight: '600' }}>{title}</Text>}
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+    {[true, false].map(collapsed => <Pressable key={String(collapsed)} accessibilityRole="button"
+      accessibilityState={{ disabled }} disabled={disabled}
+      onPress={() => {
+        if (disabled) return;
+        if (collapsed) Keyboard.dismiss();
+        context.setState(sectionLayout.setAll(collapsed));
+        onApplied?.();
+      }}
+      style={({ pressed }) => ({ flexGrow: 1, flexBasis: '45%', minWidth: 0, minHeight: 48, borderWidth: 1, borderColor: colors.line,
+        borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, justifyContent: 'center', alignItems: 'center',
+        backgroundColor: pressed ? colors.primarySoft : colors.surface, opacity: disabled ? 0.5 : 1 })}>
+      <Text style={{ color: colors.primary, fontSize: 14, lineHeight: 20, fontWeight: '600', textAlign: 'center' }}>{collapsed ? (zh ? '全部收起' : 'Minimize all') : (zh ? '全部展开' : 'Expand all')}</Text>
+    </Pressable>)}
+    </View>
+  </View>;
+}
+export function SectionLayoutMenu({ disabled = false }) {
+  const context = useContext(SectionContext);
+  const [open, setOpen] = useState(false);
+  const { colors } = useAppearance();
+  if (!context) return null;
+  const zh = context.language === 'zh', title = zh ? '屏幕布局' : 'Screen layout';
+  return <>
+    <IconButton icon={LayoutGrid} label={title} color={colors.muted} disabled={disabled} onPress={() => setOpen(true)} />
+    <Sheet title={title} closeLabel={zh ? '关闭' : 'Close'} visible={open} busy={disabled} onClose={() => { if (!disabled) setOpen(false); }}>
+      <View style={{ paddingHorizontal: 20, paddingBottom: 24, gap: 16 }}>
+        <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 22 }}>{zh ? '选择显示的内容。收起后，可点击各区域标题重新展开。' : 'Choose how much to see. Tap any section heading to bring its contents back.'}</Text>
+        <SectionLayoutActions disabled={disabled} onApplied={() => setOpen(false)} />
+      </View>
+    </Sheet>
+  </>;
 }
 export function CollapsibleSection({ id, title, children, defaultCollapsed = false, style }) {
   const context = useContext(SectionContext);
@@ -120,9 +161,9 @@ export function CollapsibleSection({ id, title, children, defaultCollapsed = fal
   return <View style={style}>
     <Pressable accessibilityRole="button" accessibilityLabel={`${action} ${title}`} accessibilityState={{ expanded: !collapsed }}
       onPress={() => { if (!collapsed) Keyboard.dismiss(); setState(previous => sectionLayout.toggleSection(previous, id, defaultCollapsed)); }}
-      style={({ pressed }) => ({ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 10, opacity: pressed ? 0.6 : 1 })}>
-      <Text style={{ flex: 1, minWidth: 0, color: colors.ink, fontSize: 15, fontWeight: '700', lineHeight: 21 }}>{title}</Text>
-      <Icon size={18} color={colors.primary} />
+      style={({ pressed }) => ({ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 12, opacity: pressed ? 0.6 : 1 })}>
+      <Text style={{ flex: 1, minWidth: 0, color: colors.ink, fontSize: 16, fontWeight: '600', lineHeight: 23 }}>{title}</Text>
+      <Icon size={18} color={collapsed ? colors.primary : colors.muted} />
     </Pressable>
     <View style={collapsed ? { display: 'none' } : undefined} accessibilityElementsHidden={collapsed}
       importantForAccessibility={collapsed ? 'no-hide-descendants' : 'auto'}>{children}</View>

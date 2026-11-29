@@ -366,7 +366,7 @@ function CalendarAccount({ userId, account, client, calendars, snapshot, calenda
   const pending = loading && !active;
   const showingFullMonth = fullMonthOpen && !!active;
 
-  return <SectionLayout language={language} revealKey={JSON.stringify([focusRequest, actionRequest?.id, commentsRequest?.id, activeId])}><View style={s.page}>
+  return <SectionLayout language={language} showControls={false} revealKey={JSON.stringify([focusRequest, actionRequest?.id, commentsRequest?.id, activeId])}><View style={s.page}>
     {!showingFullMonth && <View style={s.controls}>
       <View style={s.calendarRow}>
         {onOpenDashboard && <IconButton icon={Home} label={t.dashboard} onPress={onOpenDashboard} />}

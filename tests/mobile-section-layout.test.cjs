@@ -145,3 +145,47 @@ test('a sharing failure arriving after Minimize all remains outside minimized Ho
   const sections = find(screen.tree, node => node.type === 'CollapsibleSection');
   assert.ok(sections.every(section => !find(section, node => node.props?.accessibilityRole === 'alert').length));
 });
+
+test('layout actions work with the global bar hidden and close their containing menu after applying', () => {
+  const f = fixture(); f.props.showControls = false; f.refresh();
+  assert.equal(buttons(f.layout).length, 0);
+  let applied = 0;
+  const actionProps = { title: 'Screen layout', onApplied: () => { applied++; } };
+  let actions = render(ui.SectionLayoutActions, actionProps);
+  assert.ok(find(actions.tree, node => node.props?.accessibilityRole === 'header' && node.props.children === 'Screen layout').length);
+  const dismissedBefore = keyboardDismissals;
+  buttons(actions.tree)[0].props.onPress(); f.refresh();
+  assert.equal(buttons(f.section)[0].props.accessibilityState.expanded, false);
+  assert.equal(applied, 1); assert.equal(keyboardDismissals, dismissedBefore + 1);
+  actions = render(ui.SectionLayoutActions, actionProps, actions.owner);
+  buttons(actions.tree)[1].props.onPress(); f.refresh();
+  assert.equal(buttons(f.section)[0].props.accessibilityState.expanded, true);
+  assert.equal(applied, 2); assert.equal(keyboardDismissals, dismissedBefore + 1);
+});
+test('layout menu opens, applies an action, and closes without losing access to restore', () => {
+  const f = fixture('zh');
+  let menu = render(ui.SectionLayoutMenu, {});
+  const trigger = find(menu.tree, node => node.type === ui.IconButton)[0];
+  assert.equal(trigger.props.label, '屏幕布局');
+  assert.equal(find(menu.tree, node => node.type === ui.Sheet)[0].props.visible, false);
+  trigger.props.onPress(); menu = render(ui.SectionLayoutMenu, {}, menu.owner);
+  assert.equal(find(menu.tree, node => node.type === ui.Sheet)[0].props.visible, true);
+  const content = find(menu.tree, node => node.type === ui.SectionLayoutActions)[0];
+  const actions = render(ui.SectionLayoutActions, content.props);
+  buttons(actions.tree)[0].props.onPress(); f.refresh();
+  menu = render(ui.SectionLayoutMenu, {}, menu.owner);
+  assert.equal(find(menu.tree, node => node.type === ui.Sheet)[0].props.visible, false);
+  assert.equal(buttons(f.section)[0].props.accessibilityState.expanded, false);
+  assert.ok(find(menu.tree, node => node.type === ui.IconButton)[0]);
+});
+test('disabled layout controls cannot change presentation, and controls outside a layout render nothing', () => {
+  const f = fixture(); let applied = false;
+  const actions = render(ui.SectionLayoutActions, { disabled: true, onApplied: () => { applied = true; } });
+  for (const button of buttons(actions.tree)) {
+    assert.equal(button.props.disabled, true); button.props.onPress();
+  }
+  f.refresh(); assert.equal(buttons(f.section)[0].props.accessibilityState.expanded, false); assert.equal(applied, false);
+  context = null;
+  assert.equal(render(ui.SectionLayoutActions, { title: 'Screen layout' }).tree, null);
+  assert.equal(render(ui.SectionLayoutMenu, {}).tree, null);
+});

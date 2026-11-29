@@ -160,9 +160,10 @@ function EditorBody({ event = null, date, initialDraft, copyDraft, kids = [], ev
   const [failure, setFailure] = useState('');
   const [saving, setSaving] = useState(false);
   const touched = useRef(new Set());
+  const generatedEndDate = useRef(null), templateValues = useRef({});
   const draftIdentity = useRef(null);
   const active = useRef(true), request = useRef(false), scroll = useRef(null);
-  const inputs = useRef({}), positions = useRef({});
+  const inputs = useRef({}), positions = useRef({}), pendingError = useRef(null);
   const readOnly = readOnlyEvent(event), locked = !!busy || saving || readOnly || disabled;
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   useEffect(() => { onDirtyChange?.(model.eventFormChanged(initialForm.current, form)); }, [form, onDirtyChange]);
@@ -179,24 +180,37 @@ function EditorBody({ event = null, date, initialDraft, copyDraft, kids = [], ev
   const currentReminder = reminderKey(form.reminderMinutes);
   if (!reminderOptions.some(option => option.value === currentReminder)) reminderOptions.push({ value: currentReminder, label: language === 'zh' ? `提前 ${currentReminder} 分钟` : `${currentReminder} min before` });
   const fieldError = key => errors[key] ? t.errors[errors[key]] || extra[errors[key]] || t.validation : '';
-  const position = key => layout => { positions.current[key] = layout.nativeEvent.layout.y; };
+  const position = key => layout => {
+    positions.current[key] = layout.nativeEvent.layout.y;
+    if (pendingError.current === key) revealField(key);
+  };
   const field = key => ({ inputRef: input => { inputs.current[key] = input; }, onLayout: position(key) });
 
-  function revealError(nextErrors) {
-    const first = ['title', 'child', 'date', 'endDate', 'start', 'end', 'location', 'responsible', 'items', 'notes',
-      'importance', 'reminderMinutes', 'recurrence', 'repeatInterval', 'repeatDays', 'repeatUntil',
-      ...eventOptions].find(key => nextErrors[key]);
+  function revealField(key) {
     const reveal = () => {
-      if (!active.current) return;
-      scroll.current?.scrollTo({ y: Math.max(0, (positions.current[first] || 0) - 12), animated: true });
-      inputs.current[first]?.focus();
+      if (!active.current || pendingError.current !== key || !Number.isFinite(positions.current[key])) return;
+      pendingError.current = null;
+      scroll.current?.scrollTo({ y: Math.max(0, positions.current[key] - 12), animated: true });
+      inputs.current[key]?.focus();
     };
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(reveal);
     else reveal();
   }
 
+  function revealError(nextErrors) {
+    const first = ['title', 'child', 'date', 'endDate', 'start', 'end', 'location', 'responsible', 'items', 'notes',
+      'importance', 'reminderMinutes', 'recurrence', 'repeatInterval', 'repeatDays', 'repeatUntil',
+      ...eventOptions].find(key => nextErrors[key]);
+    pendingError.current = first || null;
+    // A newly opened More options section must finish layout before scrolling.
+    if (first && (!eventOptions.includes(first) || optionsOpen)) revealField(first);
+  }
+
   function change(key, value) {
     if (locked) return;
+    pendingError.current = null;
+    delete templateValues.current[key];
+    if (['endDate', 'eventType'].includes(key)) generatedEndDate.current = null;
     touched.current.add(key);
     setForm(previous => ({ ...previous, [key]: value }));
     setErrors(previous => { const next = { ...previous }; delete next[key]; return next; });
@@ -211,22 +225,39 @@ function EditorBody({ event = null, date, initialDraft, copyDraft, kids = [], ev
   }
 
   function applyTemplate(key) {
+    if (locked) return;
     const template = options.templates[key];
     const anchor = calendar.parseDateKey(form.date);
+    const defaults = model.initialEventForm(null, form.date, preferences);
+    const suppliedWindow = { date: 'startDate', endDate: 'endDate', start: 'start', end: 'end' };
     Object.entries({ title: extra[key], items: '', eventType: 'activity', allDay: false,
       endDate: key === 'trip' ? form.date : '', repeatInterval: '1', repeatUntil: '',
       repeatDays: [Number.isFinite(anchor.getTime()) ? anchor.getDay() : 1], ...template })
-      .forEach(([name, value]) => change(name, value));
+      .forEach(([name, value]) => {
+        const same = previous => JSON.stringify(form[name]) === JSON.stringify(previous);
+        const wasSeeded = Object.prototype.hasOwnProperty.call(templateValues.current, name) && same(templateValues.current[name]);
+        const supplied = typeof initialDraft?.[suppliedWindow[name]] === 'string';
+        if (!wasSeeded && (copyDraft || supplied || touched.current.has(name) || !same(defaults[name]))) return;
+        change(name, value);
+        templateValues.current[name] = value;
+        if (name === 'endDate') generatedEndDate.current = value;
+      });
   }
 
   function setDuration(minutes) {
+    if (locked) return;
     const start = model.timeMinutes(form.start);
     if (start === null || !Number.isFinite(calendar.parseDateKey(form.date).getTime())) return;
     const end = start + minutes;
     const endDate = end >= 1440 ? calendar.dateKey(calendar.addDays(calendar.parseDateKey(form.date), 1)) : '';
+    const managed = !form.endDate || generatedEndDate.current === form.endDate;
     change('end', `${String(Math.floor(end / 60) % 24).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`);
-    if (endDate) change('endDate', endDate);
-    else if (form.endDate <= form.date && form.eventType !== 'trip') change('endDate', '');
+    // A duration may update a date supplied by either shortcut.
+    if (managed) {
+      const nextDate = endDate || (form.eventType === 'trip' ? form.date : '');
+      change('endDate', nextDate);
+      generatedEndDate.current = nextDate;
+    }
   }
 
   function toggleAttendee(name) {
@@ -279,7 +310,7 @@ function EditorBody({ event = null, date, initialDraft, copyDraft, kids = [], ev
       {readOnly && <Text accessibilityRole="alert" style={s.error}>{t.readOnly}</Text>}
       {!!(Object.keys(errors).length > 0 || error || failure) && <View style={s.errorBox}><Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.error}>{error || failure || t.validation}</Text></View>}
       <Field label={t.title} value={text(form.title)} onChangeText={value => change('title', value)} error={fieldError('title')} placeholder={t.titleHint} autoCapitalize="sentences" {...field('title')} {...inputProps} />
-      {!event && <FormChoices wrap label={extra.shortcuts} options={Object.keys(options.templates).map(value => ({ value, label: `${options.templates[value].icon} ${extra[value]}` }))} disabled={locked} onChange={applyTemplate} />}
+      {!event && !copyDraft && <FormChoices wrap label={extra.shortcuts} options={Object.keys(options.templates).map(value => ({ value, label: `${options.templates[value].icon} ${extra[value]}` }))} disabled={locked} onChange={applyTemplate} />}
       <FormChoices label={t.person} options={people} value={childValue} disabled={locked} error={fieldError('child')} onChange={value => change('child', value)} onLayout={position('child')} />
       <Field label={t.date} value={text(form.date)} onChangeText={value => change('date', value)} error={fieldError('date')} placeholder={t.dateHint} maxLength={10} autoCapitalize="none" {...field('date')} {...inputProps} />
       <Field label={t.endDate} value={text(form.endDate)} onChangeText={value => change('endDate', value)} error={fieldError('endDate')} placeholder={t.dateHint} maxLength={10} autoCapitalize="none" {...field('endDate')} {...inputProps} />
@@ -299,31 +330,33 @@ function EditorBody({ event = null, date, initialDraft, copyDraft, kids = [], ev
       </Pressable>
       {optionsOpen && <>
         <FormChoices label={extra.type} options={options.types.map(value => ({ value, label: extra[value] }))}
-          value={form.eventType} disabled={locked} error={fieldError('eventType')} onChange={value => change('eventType', value)} />
+          value={form.eventType} disabled={locked} error={fieldError('eventType')} onChange={value => change('eventType', value)} onLayout={position('eventType')} />
         <FormChoices label={extra.status} options={options.statuses.map(value => ({ value, label: extra[value] }))}
-          value={form.status} disabled={locked} error={fieldError('status')} onChange={value => change('status', value)} />
+          value={form.status} disabled={locked} error={fieldError('status')} onChange={value => change('status', value)} onLayout={position('status')} />
         <FormChoices label={extra.travel} options={options.travelTimes.map(value => ({ value, label: value ? `${value} ${extra.minutes}` : extra.noTravel }))}
-          value={form.travelMinutes} disabled={locked} error={fieldError('travelMinutes')} onChange={value => change('travelMinutes', value)} />
+          value={form.travelMinutes} disabled={locked} error={fieldError('travelMinutes')} onChange={value => change('travelMinutes', value)} onLayout={position('travelMinutes')} />
         {[['bufferBeforeMinutes', extra.before], ['bufferAfterMinutes', extra.after]].map(([key, label]) =>
           <Field key={key} label={label} value={form[key]} onChangeText={value => change(key, value)} error={fieldError(key)}
             keyboardType="number-pad" maxLength={3} {...field(key)} {...inputProps} />)}
         <Text style={s.label}>{extra.color}</Text>
-        <View style={s.optionWrap}>{options.colorIds.map((id, index) => <Pressable key={id} accessibilityRole="radio"
+        <View onLayout={position('color')} style={s.optionWrap}>{options.colorIds.map((id, index) => <Pressable key={id} accessibilityRole="radio"
           accessibilityLabel={extra.colors[index]} accessibilityState={{ checked: form.color === id, disabled: locked }} disabled={locked}
           onPress={() => change('color', id)} style={s.swatchButton}>
           <View style={[s.swatch, { borderColor: options.colors[id][0], backgroundColor: form.color === id ? options.colors[id][0] : colors.surface }]} />
         </Pressable>)}</View>
+        {!!errors.color && <Text accessibilityRole="alert" style={s.error}>{fieldError('color')}</Text>}
         <FormChoices label={extra.icon} options={options.icons.map(value => ({ value, label: value }))}
           value={form.icon} disabled={locked} onChange={value => change('icon', value)} />
-        <Field label={extra.icon} value={text(form.icon)} onChangeText={value => change('icon', value)} error={fieldError('icon')} maxLength={12} {...inputProps} />
+        <Field label={extra.icon} value={text(form.icon)} onChangeText={value => change('icon', value)} error={fieldError('icon')} maxLength={12} {...field('icon')} {...inputProps} />
         <Text style={s.label}>{extra.attendees}</Text>
-        <View style={s.optionWrap}>{[{ name: 'all', label: t.family }, ...profiles.filter(person => person.name !== 'all').map(person => ({ name: person.name, label: person.name }))].map(({ name, label }) => {
+        <View onLayout={position('attendees')} style={s.optionWrap}>{[{ name: 'all', label: t.family }, ...profiles.filter(person => person.name !== 'all').map(person => ({ name: person.name, label: person.name }))].map(({ name, label }) => {
           const checked = form.attendees.includes(name);
           return <Pressable key={name} accessibilityRole="checkbox" accessibilityState={{ checked, disabled: locked }} disabled={locked}
             onPress={() => toggleAttendee(name)} style={[s.choice, checked && s.choiceSelected]}>
             <Text style={[s.choiceText, checked && s.choiceSelectedText]}>{label}</Text>
           </Pressable>;
         })}</View>
+        {!!errors.attendees && <Text accessibilityRole="alert" style={s.error}>{fieldError('attendees')}</Text>}
       </>}
       <FormChoices label={t.importance} options={importance} value={form.importance || 'normal'} disabled={locked} error={fieldError('importance')} onChange={value => change('importance', value)} onLayout={position('importance')} />
       <FormChoices label={t.reminder} options={reminderOptions} value={currentReminder} disabled={locked} error={fieldError('reminderMinutes')} onChange={value => change('reminderMinutes', reminderNumber(value))} onLayout={position('reminderMinutes')} />

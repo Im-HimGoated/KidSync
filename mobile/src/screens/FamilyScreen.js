@@ -10,7 +10,7 @@ import familyAsync from '../family/async-flow';
 import pickupRequests from '../family/pickup-requests';
 import familyRefresh from '../family/foreground-refresh';
 import schedules from '../../../shared/backend/schedules';
-import { Button, ChoiceRow, Field, IconButton, Sheet, useCalendarUi, SectionLayout, CollapsibleSection } from '../calendar/ui';
+import { Button, ChoiceRow, Field, IconButton, Sheet, useCalendarUi, SectionLayout, SectionLayoutMenu, CollapsibleSection } from '../calendar/ui';
 import { useAppearance, useThemeStyles } from '../ui/AppearanceContext';
 
 export const familyCopy = {
@@ -448,8 +448,8 @@ export default function FamilyScreen({ language = 'en', client, user, calendars 
   const handoffCount = upcoming.filter(item => item.needsAttention).length;
   const visiblePickupPlans = showOtherPlans ? upcoming : upcoming.filter(item => item.needsAttention);
 
-  return <SectionLayout language={language} revealKey={JSON.stringify([tabRequest?.id, tab, ownerScope])}><View style={s.page}>
-    <View style={s.header}><View style={s.flex}><Text accessibilityRole="header" style={s.title}>{t.title}</Text><Text style={s.body}>{t.subtitle}</Text></View><IconButton icon={RefreshCw} label={t.refresh} onPress={() => load({ pull: true })} disabled={refreshing || !!busy} /></View>
+  return <SectionLayout language={language} showControls={false} revealKey={JSON.stringify([tabRequest?.id, tab, ownerScope])}><View style={s.page}>
+    <View style={s.header}><View style={s.flex}><Text accessibilityRole="header" style={s.title}>{t.title}</Text><Text style={s.body}>{t.subtitle}</Text></View><View style={u.row}><SectionLayoutMenu disabled={!!busy} /><IconButton icon={RefreshCw} label={t.refresh} onPress={() => load({ pull: true })} disabled={refreshing || !!busy} /></View></View>
     {calendars.length > 1 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.calendars}>{calendars.map(item => <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected: item.id === calendar?.id }} onPress={() => onSelectCalendar?.(item.id)} style={[s.calendarChip, item.id === calendar?.id && s.calendarSelected]}><Text numberOfLines={1} style={[s.calendarText, item.id === calendar?.id && s.calendarTextSelected]}>{item.name}</Text></Pressable>)}</ScrollView>}
     {!loading && <Text style={s.overview}>{peopleCount} {peopleCount === 1 ? t.summaryPerson : t.summaryPeople}
       {!incomingPickupError && ` · ${inboxPending} ${t.summaryPending}`}{ownerPickupReady && ` · ${handoffCount} ${t.summaryHandoffs}`}</Text>}

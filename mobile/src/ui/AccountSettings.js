@@ -245,7 +245,6 @@ export function AboutKidsSync({ language = 'en' }) {
   const s = useThemeStyles(createStyles);
   return <View style={s.creator}>
     <View style={s.creatorHero}>
-      <View style={s.creatorMark} accessible={false}><Text style={s.creatorMonogram}>ee</Text></View>
       <Text style={s.creatorTag}>{t.creatorTag}</Text>
       <Text accessibilityRole="header" style={s.creatorName}>{t.creatorName}</Text>
       <Text style={s.creatorHeadline}>{t.creatorHeading}</Text>
@@ -267,16 +266,7 @@ export function AccountDeletionReceipt({ language, busy, needsCleanup, onRetry, 
 }
 
 function createStyles(colors) { return StyleSheet.create({
-  creatorMonogram: { fontSize: 26, lineHeight: 32, fontWeight: '700', letterSpacing: -1, color: colors.primary },
-  creatorMark: { width: 52, height: 52, borderRadius: 16, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', marginBottom: 3 },
-  creatorTag: { fontSize: 10, fontWeight: '700', letterSpacing: 1.2, lineHeight: 16, color: colors.primary },
-  creatorName: { fontSize: 27, lineHeight: 34, fontWeight: '700', color: colors.ink },
-  creatorHeadline: { fontSize: 18, lineHeight: 26, fontWeight: '600', color: colors.ink },
-  creatorBody: { fontSize: 14, lineHeight: 23, color: colors.muted },
-  creatorCard: { gap: 8, padding: 18, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, borderRadius: 16 },
-  creatorFooter: { fontSize: 12, lineHeight: 19, color: colors.muted, textAlign: 'center', paddingVertical: 8 },
   creator: { gap: 14 }, creatorHero: { padding: 22, gap: 13, borderRadius: 20, backgroundColor: colors.primarySoft, borderWidth: 1, borderColor: colors.line },
-  creatorMark: { width: 50, height: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.surface },
   creatorTag: { color: colors.primary, fontSize: 10, fontWeight: '700', lineHeight: 16, letterSpacing: 1 },
   creatorName: { color: colors.ink, fontSize: 28, fontWeight: '700', lineHeight: 34 }, creatorHeadline: { color: colors.primary, fontSize: 18, fontWeight: '600', lineHeight: 26 },
   creatorBody: { color: colors.ink, fontSize: 14, lineHeight: 23 }, creatorCard: { padding: 18, gap: 7, borderWidth: 1, borderColor: colors.line, borderRadius: 16, backgroundColor: colors.surface },

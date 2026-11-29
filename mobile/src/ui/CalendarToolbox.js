@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Archive, CalendarDays, ChevronDown, ChevronRight, Clock, ExternalLink, FileDown, History, ListFilter, NotebookPen, Plug, Printer, ScanLine, Search, Settings2, Share2 } from 'lucide-react-native';
-import { Sheet } from '../calendar/ui';
+import { Sheet, SectionLayoutActions } from '../calendar/ui';
 import { useAppearance, useThemeStyles } from './AppearanceContext';
 
 export const toolboxCopy = {
   en: {
-    title: 'Calendar tools', close: 'Close',
+    title: 'Calendar tools', close: 'Close', screenLayout: 'Screen layout',
     plan: 'Plan & review', customize: 'Find & customize', connect: 'Connect & import', records: 'History & files',
     sectionHint: 'Show or hide these tools.', toolsCount: '{count} tools',
     web: 'Web', unavailable: 'Unavailable', opening: 'Opening…',
@@ -36,7 +36,7 @@ export const toolboxCopy = {
     print: 'Print schedule', printHint: 'Print the week shown in Calendar.', printWeb: 'Use the website’s print-friendly schedule.'
   },
   zh: {
-    title: '日历工具', close: '关闭',
+    title: '日历工具', close: '关闭', screenLayout: '屏幕布局',
     plan: '计划与回顾', customize: '查找与偏好', connect: '连接与导入', records: '历史与文件',
     sectionHint: '展开或收起这些工具。', toolsCount: '{count} 个工具',
     web: '网页', unavailable: '暂不可用', opening: '正在打开…',
@@ -143,6 +143,7 @@ export default function CalendarToolbox({ language = 'en', onClose, onPlanning, 
   }
   const hasWebTools = toolboxSections.some(section => section.tools.some(tool => resolveToolAction(tool.id, options).kind === 'web'));
   const content = <ScrollView style={s.scroll} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+      <SectionLayoutActions title={t.screenLayout} onApplied={onClose} disabled={!!opening} />
       {toolboxSections.map(section => <View key={section.id} style={s.section}>
         <Pressable accessibilityRole="button" accessibilityLabel={`${t[section.id]}, ${t.toolsCount.replace('{count}', section.tools.length)}`}
           accessibilityHint={t.sectionHint} aria-expanded={!!expanded[section.id]} accessibilityState={{ expanded: !!expanded[section.id] }}
