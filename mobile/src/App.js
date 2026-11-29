@@ -699,7 +699,7 @@ function Workspace() {
         backLabel={trialReturnScreen === 'signup' ? signInCopy[language].backToCreate : undefined}
         onBack={() => setEntryScreen(trialReturnScreen)} /> : !session && entryScreen === 'welcome' ?
       <WelcomeScreen language={language} onSignIn={beginSignIn}
-        onGetStarted={beginSetup} onPreview={() => beginTrial()} onPersonalize={() => beginTrial({ personalize: true })} onOpenWebsite={openWebsite}
+        onGetStarted={() => beginTrial()} onSetPreferences={beginSetup} onPersonalize={() => beginTrial({ personalize: true })} onOpenWebsite={openWebsite}
         error={error || (trial.error ? trialCopy[language][trial.error] || trialCopy[language].saveFailed : '')} /> : entryScreen === 'onboarding' && (!session || trialSetupReturn || accountSetup) ?
       <OnboardingScreen language={language} initialDraft={onboardingInitial} onDraftChange={saveSetupDraft} onComplete={completeSetup} returnToCalendar={trialSetupReturn || accountSetup}
         onBack={() => { setEntryScreen(trialSetupReturn ? 'personalize' : 'welcome'); setTrialSetupReturn(false); setAccountSetup(false); }} /> : !session && entryScreen === 'signup' ?

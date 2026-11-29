@@ -16,40 +16,39 @@ export const welcomeCopy = {
     appearance: 'Appearance', example: 'See an example', more: 'More options',
     heading: 'One calendar for the whole family',
     description: 'Share the week’s plans, see who’s doing pickup, and know what to bring.',
-    setupHint: '5 optional questions. Review your answers before saving.',
-    preview: 'Try without an account',
+    setupHint: 'No account needed for the 10-minute preview. Save to an account to sync.',
     personalize: 'Personalize a preview calendar',
+    preferences: 'Set calendar preferences',
     pause: 'Pause family photos',
     play: 'Resume family photos',
     nextPhoto: 'Next family photo',
     photoDescriptions: ['A family walking in the park with a picnic basket and soccer ball', 'Two students outside school with their books and backpacks', 'A coach and children at sports practice'],
     signIn: 'Sign in',
-    getStarted: 'Set up my calendar',
+    getStarted: 'Start planning',
     explore: 'Open the web calendar'
   },
   zh: {
     appearance: '外观', example: '查看示例', more: '更多选项',
     heading: '全家共享的日历',
     description: '共享本周安排，查看谁负责接送、需要带什么。',
-    setupHint: '5 个问题，均可跳过。保存前可核对答案。',
-    preview: '无需账户即可体验',
+    setupHint: '无需账户即可体验 10 分钟。保存到账户后即可跨设备同步。',
     personalize: '自定义体验日历',
+    preferences: '设置日历偏好',
     pause: '\u6682\u505c\u5bb6\u5ead\u7167\u7247',
     play: '\u7ee7\u7eed\u64ad\u653e\u5bb6\u5ead\u7167\u7247',
     nextPhoto: '\u4e0b\u4e00\u5f20\u5bb6\u5ead\u7167\u7247',
     photoDescriptions: ['\u4e00\u5bb6\u4eba\u5e26\u7740\u91ce\u9910\u7bee\u548c\u8db3\u7403\u5728\u516c\u56ed\u6563\u6b65', '\u4e24\u540d\u5b66\u751f\u5e26\u7740\u4e66\u672c\u548c\u4e66\u5305\u7ad9\u5728\u5b66\u6821\u95e8\u5916', '\u6559\u7ec3\u548c\u5b69\u5b50\u4eec\u53c2\u52a0\u4f53\u80b2\u8bad\u7ec3'],
     signIn: '\u767b\u5f55',
-    getStarted: '设置我的日历',
+    getStarted: '开始安排',
     explore: '打开网页日历'
   }
 };
 
-export default function WelcomeScreen({ language, onSignIn, onGetStarted, onPreview, onPersonalize, onOpenWebsite, error }) {
+export default function WelcomeScreen({ language, onSignIn, onGetStarted, onSetPreferences, onPersonalize, onOpenWebsite, error }) {
   const t = welcomeCopy[language] || welcomeCopy.en;
   const { colors, available } = useAppearance(), styles = useThemeStyles(createStyles);
-  const { height, width, fontScale } = useWindowDimensions();
+  const { height, fontScale } = useWindowDimensions();
   const compact = height < 740 || fontScale > 1.25;
-  const stackActions = width < 350 || fontScale > 1.25;
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [exampleOpen, setExampleOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
@@ -106,17 +105,10 @@ export default function WelcomeScreen({ language, onSignIn, onGetStarted, onPrev
             <ArrowRight size={20} color={colors.onPrimary} aria-hidden={true} />
           </Pressable>
           <Text style={styles.hint}>{t.setupHint}</Text>
-          <View style={[styles.secondaryActions, stackActions && styles.stackedActions]}>
-            {!!onPreview && <Pressable accessibilityRole="button" onPress={onPreview}
-              style={({ pressed }) => [styles.secondary, styles.previewButton, !stackActions && styles.previewWide, pressed && styles.pressed]}>
-              <CalendarDays size={17} color={colors.primary} aria-hidden={true} />
-              <Text style={styles.secondaryText}>{t.preview}</Text>
-            </Pressable>}
-            <Pressable accessibilityRole="button" onPress={onSignIn}
-              style={({ pressed }) => [styles.secondary, !stackActions && styles.signInWide, pressed && styles.pressed]}>
-              <Text style={styles.secondaryText}>{t.signIn}</Text>
-            </Pressable>
-          </View>
+          <Pressable accessibilityRole="button" onPress={onSignIn}
+            style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}>
+            <Text style={styles.secondaryText}>{t.signIn}</Text>
+          </Pressable>
         </View>
         <View style={styles.utilities}>
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: exampleOpen }}
@@ -131,6 +123,9 @@ export default function WelcomeScreen({ language, onSignIn, onGetStarted, onPrev
             <ChevronDown size={17} color={colors.muted} style={optionsOpen && styles.expanded} />
           </Pressable>
           {optionsOpen && <View>
+            {!!onSetPreferences && <Pressable accessibilityRole="button" onPress={onSetPreferences} style={styles.explore}>
+              <CalendarDays size={16} color={colors.primary} aria-hidden={true} /><Text style={styles.link}>{t.preferences}</Text>
+            </Pressable>}
             {!!onPersonalize && <Pressable accessibilityRole="button" onPress={onPersonalize} style={styles.explore}>
               <CalendarDays size={16} color={colors.primary} aria-hidden={true} /><Text style={styles.link}>{t.personalize}</Text>
             </Pressable>}
@@ -166,12 +161,7 @@ function createStyles(colors) { return StyleSheet.create({
   primary: { minHeight: 52, padding: 14, borderRadius: 12, backgroundColor: colors.primary, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   primaryText: { color: colors.onPrimary, fontSize: 17, fontWeight: '600', flexShrink: 1, textAlign: 'center' },
   hint: { color: colors.muted, fontSize: 12, lineHeight: 17, textAlign: 'center' },
-  secondaryActions: { flexDirection: 'row', gap: 8 },
-  stackedActions: { flexDirection: 'column' },
   secondary: { minHeight: 48, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.line, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  previewButton: { backgroundColor: colors.surface2 },
-  previewWide: { flex: 2, minWidth: 0 },
-  signInWide: { flex: 1, minWidth: 0 },
   secondaryText: { color: colors.primary, fontSize: 14, fontWeight: '600', flexShrink: 1, textAlign: 'center' },
   utilities: { borderBottomWidth: 1, borderBottomColor: colors.line },
   disclosure: { minHeight: 48, borderTopWidth: 1, borderTopColor: colors.line, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 },

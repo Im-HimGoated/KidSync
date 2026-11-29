@@ -27,18 +27,16 @@ test('welcome has matching complete English and Chinese copy', () => {
     assert.equal(copy[language].photoDescriptions.length, 3);
     for (const value of Object.values(copy[language])) assert.ok(value.length);
   }
-  assert.equal(copy.en.getStarted, 'Set up my calendar');
-  assert.equal(copy.zh.getStarted, '设置我的日历');
-  assert.match(copy.en.preview, /without an account/);
-  assert.match(copy.zh.preview, /无需账户/);
+  assert.equal(copy.en.getStarted, 'Start planning');
+  assert.equal(copy.zh.getStarted, '开始安排');
+  assert.match(copy.en.setupHint, /No account needed/);
+  assert.match(copy.zh.setupHint, /无需账户/);
   assert.match(copy.zh.heading, /全家.*日历/);
 });
 
 test('welcome is scrollable and uses bundled imagery with accessible actions', () => {
   assert.match(welcome, /<ScrollView[^>]*contentContainerStyle/);
   assert.match(welcome, /maxWidth: 560/);
-  assert.match(welcome, /const stackActions = width < 350 \|\| fontScale > 1\.25/);
-  assert.match(welcome, /stackedActions: \{ flexDirection: 'column' \}/);
   assert.match(welcome, /<Image[^>]*style=\{styles.heroImage\}/);
   assert.match(welcome, /heroImage: \{ position: 'absolute', width: '100%', height: '100%' \}/);
   assert.match(welcome, /accessibilityRole="button" onPress=\{onSignIn\}/);
@@ -68,9 +66,12 @@ test('welcome never creates sample accounts, children, or database rows', () => 
   assert.match(app, /Linking.openURL\('https:\/\/kid-sync-delta.vercel.app\/'\)/);
 });
 
-test('welcome offers setup, guest preview and sign-in in the same action group', () => {
+test('welcome leads into guest planning, keeps sign-in visible, and makes preferences optional', () => {
   const actionGroup = welcome.slice(welcome.indexOf('<View style={styles.actions}>'), welcome.indexOf('<CalendarPreview'));
-  assert.match(actionGroup, /onPress=\{onGetStarted\}[\s\S]*onPress=\{onPreview\}[\s\S]*onPress=\{onSignIn\}/);
+  assert.match(actionGroup, /onPress=\{onGetStarted\}[\s\S]*onPress=\{onSignIn\}/);
+  assert.doesNotMatch(actionGroup, /onPress=\{onPreview\}/);
+  assert.match(welcome, /optionsOpen && <View>[\s\S]*onPress=\{onSetPreferences\}/);
+  assert.match(app, /onGetStarted=\{\(\) => beginTrial\(\)\} onSetPreferences=\{beginSetup\}/);
   assert.match(welcome, /styles\.primaryText\}>\{t\.getStarted\}/);
   assert.match(welcome, /styles\.secondaryText\}>\{t\.signIn\}/);
   assert.match(welcome, /secondary: \{ minHeight: 48/);
@@ -122,8 +123,6 @@ test('mobile welcome leads with one heading and all actions before the sample ca
   assert.match(welcome, /<ScrollView[^]*accessibilityRole="header"[^]*onPress=\{onGetStarted\}[^]*onPress=\{onSignIn\}[^]*<CalendarPreview[^]*<\/ScrollView>/);
   assert.match(welcome, /useWindowDimensions\(\)/);
   assert.match(welcome, /height < 740 \|\| fontScale > 1\.25/);
-  assert.match(welcome, /const stackActions = width < 350 \|\| fontScale > 1\.25/);
-  assert.match(welcome, /stackActions && styles\.stackedActions/);
   assert.match(welcome, /<CalendarPreview language=\{language\} compact=\{compact\} showHandoff/);
   assert.match(welcome, /accessible=\{false\} resizeMode="cover"/);
   assert.match(welcome, /accessibilityValue=\{\{ text: t\.photoDescriptions\[photoIndex\] \}\}/);

@@ -282,8 +282,8 @@ test('Home sends scoped create, add, and detail requests to Calendar', async () 
   app.screen('HomeScreen').onOpenCalendar();
   assert.equal(app.screen('CalendarScreen').actionRequest, null);
 });
-test('primary entry reaches questions, preview returns to signup, and review choices survive', async () => {
-  const app = await mount(); await app.screen('WelcomeScreen').onGetStarted();
+test('optional preferences reach questions, preview returns to signup, and review choices survive', async () => {
+  const app = await mount(); await app.screen('WelcomeScreen').onSetPreferences();
   assert.ok(app.screen('OnboardingScreen')); assert.equal(preview, null);
   await app.screen('OnboardingScreen').onComplete(answers);
   assert.equal(app.screen('SignUpScreen').hasPreferences, true);
@@ -296,15 +296,16 @@ test('primary entry reaches questions, preview returns to signup, and review cho
   assert.equal(app.screen('OnboardingScreen').initialDraft.review, true);
   assert.deepEqual(app.screen('OnboardingScreen').initialDraft.answers, answers);
 });
-test('direct preview does not require questions or an account and resumes the same plans', async () => {
-  const app = await mount(); await app.screen('WelcomeScreen').onPreview();
+test('primary entry opens a blank guest calendar without questions or an account and resumes plans', async () => {
+  const app = await mount(); await app.screen('WelcomeScreen').onGetStarted();
+  assert.equal(app.screen('TrialCalendarScreen').data.events.length, 0);
   await trialStore.saveEvent({ title: 'Preview plan', startDate: '2026-11-03', start: '08:00', end: '09:00' });
-  app.screen('TrialCalendarScreen').onBack(); await app.screen('WelcomeScreen').onPreview();
+  app.screen('TrialCalendarScreen').onBack(); await app.screen('WelcomeScreen').onGetStarted();
   assert.equal(app.screen('TrialCalendarScreen').data.events[0].title, 'Preview plan');
   assert.equal(currentSession, null);
 });
 test('leaving personalization after the guest preview expires returns to its entry screen', async () => {
-  const app = await mount(); await app.screen('WelcomeScreen').onGetStarted();
+  const app = await mount(); await app.screen('WelcomeScreen').onSetPreferences();
   await app.screen('OnboardingScreen').onComplete(answers);
   await app.screen('SignUpScreen').onPreview();
   preview = await trialStore.advance(nativeTrial.LIMIT_MS);
@@ -320,7 +321,7 @@ test('sign-in offers preview import only when there is preview work to keep', as
     { action: 'saveProfile', args: [{ calendarName: 'My preview' }, false], importLabel: 'Save preview to my account', hasDraft: false },
   ];
   for (const { action, args, importLabel, hasDraft } of cases) {
-    const app = await mount(); await app.screen('WelcomeScreen').onPreview();
+    const app = await mount(); await app.screen('WelcomeScreen').onGetStarted();
     preview = await trialStore[action](...args);
     app.screen('TrialCalendarScreen').onBack(); await app.screen('WelcomeScreen').onSignIn();
     app.screen('SignInScreen').onEmailChange('test@example.com'); app.screen('SignInScreen').onPasswordChange('test-password');
@@ -334,7 +335,7 @@ test('sign-in offers preview import only when there is preview work to keep', as
   }
 });
 test('reviewed answers reach the authenticated calendar and remain editable through Account', async () => {
-  const app = await mount(); await app.screen('WelcomeScreen').onGetStarted();
+  const app = await mount(); await app.screen('WelcomeScreen').onSetPreferences();
   await app.screen('OnboardingScreen').onComplete(answers); await app.screen('SignUpScreen').onSignIn();
   assert.equal(app.screen('SignInScreen').backLabel, 'Back to create account');
   app.screen('SignInScreen').onBack();
@@ -409,7 +410,7 @@ test('Account opens and leaves phone reminders through the same settings sheet',
   assert.equal(closes, 0);
 });
 test('explicit preview import selects and opens the new real calendar without replacing existing plans', async () => {
-  const app = await mount(); await app.screen('WelcomeScreen').onPreview();
+  const app = await mount(); await app.screen('WelcomeScreen').onGetStarted();
   preview = await trialStore.saveDraft({ title: 'Still unfinished', startDate: '2026-11-03', start: '18:00', end: '19:00' });
   app.screen('TrialCalendarScreen').onPersonalize();
   await app.screen('PersonalizeCalendarScreen').onContinue('signin', { calendarName: 'My preview' });
@@ -549,7 +550,7 @@ test('failed website handoff reports failure to the caller for visible retry fee
   websiteFails = false; assert.equal(await app.screen('WelcomeScreen').onOpenWebsite(), true);
 });
 test('an import confirmation completing after an account switch cannot navigate the new account', async () => {
-  const app = await mount(); await app.screen('WelcomeScreen').onPreview(); app.screen('TrialCalendarScreen').onPersonalize();
+  const app = await mount(); await app.screen('WelcomeScreen').onGetStarted(); app.screen('TrialCalendarScreen').onPersonalize();
   await app.screen('PersonalizeCalendarScreen').onContinue('signin', { calendarName: 'My preview' });
   app.screen('SignInScreen').onEmailChange('test@example.com'); app.screen('SignInScreen').onPasswordChange('test-password');
   await app.screen('SignInScreen').onSignIn(); await app.settle();

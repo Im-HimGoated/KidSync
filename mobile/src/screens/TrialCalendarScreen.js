@@ -14,8 +14,12 @@ import { Button } from '../calendar/ui';
 export const trialCopy = {
   en: {
     title: 'Your calendar', preview: 'Device-only preview', left: 'left', back: 'Back to welcome', today: 'Today',
-    previous: 'Previous day', next: 'Next day', add: 'Add event', edit: 'Edit event', viewDay: 'View day', noDayEvents: 'Nothing planned for this day.', empty: 'A little room for your first plan.',
-    emptyBody: 'Add an activity, pickup, or early flight. This calendar starts blank—no example plans to delete.',
+    previous: 'Previous day', next: 'Next day', add: 'Add event', edit: 'Edit event', viewDay: 'View day', noDayEvents: 'Nothing planned for this day.', empty: 'Nothing planned here yet.',
+    emptyBody: 'Add an activity, pickup, or other plan for this day.',
+    firstTitle: 'Who are you planning for?', firstBody: 'Start with a child, or make a plan for the whole family.',
+    addChild: 'Add a child', familyFirst: 'Whole family', childName: "Child's name", childPlaceholder: 'Name',
+    childRequired: "Enter a child's name.", childNext: 'Next: add an activity', firstActivity: 'Add your first activity',
+    firstStep: 'Step 1 of 2', secondStep: 'Step 2 of 2', forLabel: 'For', moreDetails: 'More details', lessDetails: 'Fewer details',
     personalize: 'Make your calendar yours', local: 'Saved on this device · Not shared or synced yet',
     titleLabel: 'Event name', date: 'Date (YYYY-MM-DD)', start: 'Start time (HH:MM)', end: 'End time (HH:MM)',
     allDay: 'All day', person: 'For (optional)', family: 'Whole family', location: 'Location (optional)', pickup: 'Pickup adult (optional)', pickupDetail: 'Pickup', bringDetail: 'Bring',
@@ -32,8 +36,12 @@ export const trialCopy = {
   },
   zh: {
     title: '你的日历', preview: '仅此设备上的体验', left: '剩余', back: '返回欢迎页', today: '今天',
-    previous: '前一天', next: '后一天', add: '添加日程', edit: '编辑日程', viewDay: '查看当天', noDayEvents: '这一天还没有安排。', empty: '给第一个计划留点空间。',
-    emptyBody: '添加活动、接送或清晨航班。日历从空白开始，无需删除示例。',
+    previous: '前一天', next: '后一天', add: '添加日程', edit: '编辑日程', viewDay: '查看当天', noDayEvents: '这一天还没有安排。', empty: '这里还没有安排。',
+    emptyBody: '为这一天添加活动、接送或其他安排。',
+    firstTitle: '你在为谁安排？', firstBody: '先添加孩子，或为全家安排活动。',
+    addChild: '添加孩子', familyFirst: '全家人', childName: '孩子的名字', childPlaceholder: '名字',
+    childRequired: '请输入孩子的名字。', childNext: '下一步：添加活动', firstActivity: '添加第一个活动',
+    firstStep: '第 1 步，共 2 步', secondStep: '第 2 步，共 2 步', forLabel: '参与者', moreDetails: '更多详情', lessDetails: '收起详情',
     personalize: '让日历更适合你', local: '已保存在此设备 · 尚未共享或同步',
     titleLabel: '日程名称', date: '日期（YYYY-MM-DD）', start: '开始时间（HH:MM）', end: '结束时间（HH:MM）',
     allDay: '全天', person: '参与者（选填）', family: '全家人', location: '地点（选填）', pickup: '接送成人（选填）', pickupDetail: '接送', bringDetail: '携带',
@@ -65,6 +73,7 @@ export default function TrialCalendarScreen({ language, data, preferences, error
   const [focusRequest, setFocusRequest] = useState(0);
   const [editor, setEditor] = useState(null), [saving, setSaving] = useState(false), [deleting, setDeleting] = useState(null);
   const [pendingEditor, setPendingEditor] = useState(null), [opening, setOpening] = useState(false), [localError, setLocalError] = useState(false);
+  const [childPrompt, setChildPrompt] = useState(false), [childName, setChildName] = useState(''), [childError, setChildError] = useState(false);
   const savingRef = useRef(false), openingRef = useRef(false);
   const selected = calendar.parseDateKey(date);
   const events = model.sortAgenda(calendar.eventsForDate(data.events, selected), selected);
@@ -88,11 +97,21 @@ export default function TrialCalendarScreen({ language, data, preferences, error
     setFocusRequest(value => value + 1);
   }
   async function persistEditor(values) {
-    if (savingRef.current || openingRef.current || expired) return;
+    if (savingRef.current || openingRef.current || expired) return false;
     openingRef.current = true; setOpening(true); setLocalError(false);
-    try { if (await onDraft(values)) { setEditor(values); setPendingEditor(null); } }
+    try { if (await onDraft(values)) { setEditor(values); setPendingEditor(null); return true; } }
     catch { setLocalError(true); }
     finally { openingRef.current = false; setOpening(false); }
+    return false;
+  }
+  async function startFirstPlan(child = '') {
+    const saved = await persistEditor({ ...trial.defaultEvent(date, preferences), child });
+    if (saved) { setChildPrompt(false); setChildError(false); }
+  }
+  function addFirstChild() {
+    const name = childName.trim();
+    if (!name) { setChildError(true); return; }
+    return startFirstPlan(name);
   }
   async function openEditor(event = null) {
     if (savingRef.current || openingRef.current || expired) return;
@@ -105,7 +124,10 @@ export default function TrialCalendarScreen({ language, data, preferences, error
     if (savingRef.current) return;
     savingRef.current = true;
     setSaving(true); setLocalError(false);
-    try { if (await onSave(values, values.id || undefined)) { setDate(values.startDate); setEditor(null); } }
+    try { if (await onSave(values, values.id || undefined)) {
+      setDate(values.startDate); setEditor(null);
+      if (!data.events.length && !values.id) setView('week');
+    } }
     catch { setLocalError(true); }
     finally { savingRef.current = false; setSaving(false); }
   }
@@ -142,7 +164,13 @@ export default function TrialCalendarScreen({ language, data, preferences, error
       {(view === 'day' || view === 'week') && <WeekGrid key={focusRequest} date={selected} dayOnly={view === 'day'}
         firstDay={display.firstDay} initialHour={focusedHour} events={data.events} language={language} onDate={selectDate}
         onOpenDay={openDay} onEvent={openEditor} />}
-      {!visibleHasEvents && <View style={styles.empty}><CalendarDays size={36} color={colors.primary} /><Text style={styles.emptyTitle}>{t.empty}</Text><Text style={styles.secondary}>{t.emptyBody}</Text></View>}
+      {!visibleHasEvents && (data.events.length === 0 && !data.draft && !expired
+        ? <View style={styles.empty}><CalendarDays size={36} color={colors.primary} /><Text style={styles.emptyStep}>{t.firstStep}</Text>
+          <Text style={styles.emptyTitle}>{t.firstTitle}</Text><Text style={[styles.secondary, styles.emptyBody]}>{t.firstBody}</Text>
+          <Button style={styles.emptyAction} disabled={opening} onPress={() => { setChildName(''); setChildError(false); setChildPrompt(true); }}>{t.addChild}</Button>
+          <Button style={styles.emptyAction} secondary disabled={opening} onPress={() => startFirstPlan()}>{t.familyFirst}</Button>
+        </View>
+        : <View style={styles.empty}><CalendarDays size={36} color={colors.primary} /><Text style={styles.emptyTitle}>{t.empty}</Text><Text style={[styles.secondary, styles.emptyBody]}>{t.emptyBody}</Text></View>)}
       {view === 'month' && visibleHasEvents && !events.length && <Text style={styles.monthEmpty}>{t.noDayEvents}</Text>}
       {events.map(event => <View key={event.id} style={[styles.event, event.child && styles.childEvent]}>
         <View style={styles.eventTop}><View style={styles.flex}><Text style={styles.time}>{event.allDay ? t.allDay : `${event.start}–${event.end}`}</Text><Text style={styles.eventTitle}>{event.title}</Text><Text style={styles.secondary}>{event.child || t.family}</Text></View>
@@ -156,9 +184,26 @@ export default function TrialCalendarScreen({ language, data, preferences, error
       <Text style={styles.local}>{t.local}</Text>
     </ScrollView>
     <View style={styles.footer}>
-      <Pressable accessibilityRole="button" accessibilityState={{ disabled: locked, busy: opening }} disabled={locked} onPress={() => openEditor()} style={[styles.primary, locked && { opacity: 0.5 }]}>{opening ? <ActivityIndicator color={colors.onPrimary} /> : <Plus size={19} color={colors.onPrimary} />}<Text style={styles.primaryText}>{opening ? t.opening : t.add}</Text></Pressable>
+      {(data.events.length > 0 || data.draft) && <Pressable accessibilityRole="button" accessibilityState={{ disabled: locked, busy: opening }} disabled={locked} onPress={() => openEditor()} style={[styles.primary, locked && { opacity: 0.5 }]}>{opening ? <ActivityIndicator color={colors.onPrimary} /> : <Plus size={19} color={colors.onPrimary} />}<Text style={styles.primaryText}>{opening ? t.opening : t.add}</Text></Pressable>}
       <Pressable accessibilityRole="button" disabled={saving || opening} onPress={onPersonalize} style={styles.personalize}><Text style={styles.link}>{t.personalize}</Text><ArrowRight size={17} color={colors.primary} /></Pressable>
     </View>
+    <Modal visible={childPrompt} animationType="slide" onRequestClose={() => { if (!opening) setChildPrompt(false); }}>
+      <SafeAreaView accessibilityViewIsModal style={styles.screen}>
+        <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <View style={styles.top}><View style={styles.flex}><Text style={styles.emptyStep}>{t.firstStep}</Text><Text accessibilityRole="header" style={styles.heading}>{t.firstTitle}</Text></View>
+            <Pressable accessibilityRole="button" accessibilityLabel={t.cancel} disabled={opening} onPress={() => setChildPrompt(false)} style={styles.iconButton}><X size={22} color={colors.primary} /></Pressable></View>
+          <View style={styles.firstForm}><Text style={styles.label}>{t.childName}</Text>
+            <TextInput accessibilityLabel={t.childName} value={childName} maxLength={50} autoFocus autoCapitalize="words" autoCorrect={false}
+              placeholder={t.childPlaceholder} placeholderTextColor={colors.muted} selectionColor={colors.primary}
+              onChangeText={value => { setChildName(value); setChildError(false); }} onSubmitEditing={addFirstChild}
+              returnKeyType="next" editable={!opening} style={[styles.input, childError && styles.invalid]} />
+            {childError && <Text accessibilityRole="alert" style={styles.error}>{t.childRequired}</Text>}
+            {(error || localError) && <Text accessibilityRole="alert" style={styles.error}>{t[error] || t.saveFailed}</Text>}
+          </View>
+          <View style={styles.footer}><Button disabled={opening} onPress={addFirstChild}>{opening ? t.opening : t.childNext}</Button></View>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </Modal>
     {!!(pendingEditor || editor) && <Modal visible animationType="none" onRequestClose={() => {
       if (!savingRef.current && !openingRef.current) { setPendingEditor(null); setEditor(null); }
     }}><SafeAreaView accessibilityViewIsModal style={styles.screen}>
@@ -172,15 +217,16 @@ export default function TrialCalendarScreen({ language, data, preferences, error
           <Button secondary danger disabled={opening || expired} onPress={() => persistEditor(pendingEditor)}>{t.replaceDraft}</Button>
           <Button secondary disabled={opening} onPress={() => setPendingEditor(null)}>{t.keepDraft}</Button>
         </ScrollView>
-      </> : <EventEditor key={editor.id || 'new'} language={language} initial={editor} busy={saving} error={error || (localError ? 'saveFailed' : '')} onChange={onDraft} onSave={save} onClose={() => { if (!savingRef.current) setEditor(null); }} />}
+      </> : <EventEditor key={editor.id || 'new'} language={language} initial={editor} firstPlan={!data.events.length && !editor.id} busy={saving} error={error || (localError ? 'saveFailed' : '')} onChange={onDraft} onSave={save} onClose={() => { if (!savingRef.current) setEditor(null); }} />}
     </SafeAreaView></Modal>}
   </View>;
 }
 
-function EventEditor({ language, initial, busy, error, onChange, onSave, onClose }) {
+function EventEditor({ language, initial, firstPlan = false, busy, error, onChange, onSave, onClose }) {
   const t = trialCopy[language] || trialCopy.en;
   const { colors } = useAppearance(), styles = useThemeStyles(createStyles);
   const [values, setValues] = useState(initial), [touched, setTouched] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(!firstPlan || !!(initial.location || initial.responsible || initial.items));
   const fieldRefs = useRef({}), positions = useRef({}), scroll = useRef(null);
   const errors = trial.eventErrors(values);
   function update(key, value) { if (busy) return; const next = { ...values, [key]: value }; setValues(next); onChange(next); }
@@ -192,11 +238,13 @@ function EventEditor({ language, initial, busy, error, onChange, onSave, onClose
     Keyboard.dismiss(); onSave(values);
   }
   const fields = [['title', t.titleLabel, 100], ['startDate', t.date, 10], ...(!values.allDay ? [['start', t.start, 5], ['end', t.end, 5]] : []),
-    ['child', t.person, 50], ['location', t.location, 160], ['responsible', t.pickup, 80], ['items', t.bring, 300]];
+    ...(moreOpen ? [['child', t.person, 50], ['location', t.location, 160], ['responsible', t.pickup, 80], ['items', t.bring, 300]] : [])];
   return <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={styles.top}><Text accessibilityRole="header" style={[styles.heading, styles.flex]}>{initial.id ? t.edit : t.add}</Text><Pressable accessibilityRole="button" accessibilityLabel={t.cancel} disabled={busy} onPress={onClose} style={styles.iconButton}><X size={22} color={colors.primary} /></Pressable></View>
+        <View style={styles.top}><View style={styles.flex}>{firstPlan && <Text style={styles.emptyStep}>{t.secondStep}</Text>}
+          <Text accessibilityRole="header" style={styles.heading}>{initial.id ? t.edit : firstPlan ? t.firstActivity : t.add}</Text></View>
+          <Pressable accessibilityRole="button" accessibilityLabel={t.cancel} disabled={busy} onPress={onClose} style={styles.iconButton}><X size={22} color={colors.primary} /></Pressable></View>
         <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.form}>
-          <Text style={styles.secondary}>{t.dateHint}</Text>
+          <Text style={styles.secondary}>{firstPlan ? `${t.forLabel}: ${values.child || t.family}` : t.dateHint}</Text>
           {touched && !!Object.keys(errors).length && <Text accessibilityRole="alert" style={styles.error}>{t.validation}</Text>}
           <View style={styles.switchRow}><Text style={styles.label}>{t.allDay}</Text><Switch trackColor={{ false: colors.strongLine, true: colors.primary }} thumbColor={colors.surface} ios_backgroundColor={colors.line} accessibilityLabel={t.allDay} disabled={busy} value={values.allDay} onValueChange={value => update('allDay', value)} /></View>
           {fields.map(([key, label, maxLength], index) => <View key={key} style={styles.field} onLayout={event => { positions.current[key] = event.nativeEvent.layout.y; }}>
@@ -208,6 +256,9 @@ function EventEditor({ language, initial, busy, error, onChange, onSave, onClose
               multiline={key === 'items'} editable={!busy} style={[styles.input, touched && errors[key] && styles.invalid]} />
             {touched && errors[key] && <Text accessibilityRole="alert" style={styles.error}>{t[errors[key]]}</Text>}
           </View>)}
+          {firstPlan && <Pressable accessibilityRole="button" accessibilityState={{ expanded: moreOpen }} onPress={() => setMoreOpen(value => !value)} style={styles.moreButton}>
+            <Text style={styles.link}>{moreOpen ? t.lessDetails : t.moreDetails}</Text><ChevronRight size={17} color={colors.primary} style={moreOpen && styles.moreExpanded} />
+          </Pressable>}
           <Text style={styles.local}>{t.draftNote}</Text>
           {!!error && <Text accessibilityRole="alert" style={styles.error}>{t[error] || t.saveFailed}</Text>}
         </ScrollView>
@@ -225,6 +276,8 @@ function createStyles(colors, palettes) { return StyleSheet.create({
   dateNav: { paddingHorizontal: 8, paddingVertical: 5, flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderColor: colors.line, backgroundColor: colors.surface2 }, date: { color: colors.ink, fontSize: 15, fontWeight: '600' },
   viewPicker: { paddingHorizontal: 16, paddingTop: 10 },
   list: { padding: 16, gap: 12, flexGrow: 1 }, empty: { paddingVertical: 34, alignItems: 'center', gap: 14 }, emptyTitle: { textAlign: 'center', fontSize: 22, lineHeight: 29, color: colors.ink, fontWeight: '600' },
+  emptyStep: { color: colors.primary, fontSize: 12, lineHeight: 18, fontWeight: '700' }, emptyBody: { textAlign: 'center' },
+  emptyAction: { width: '100%', maxWidth: 300 }, firstForm: { flex: 1, padding: 20, gap: 9 },
   monthAgendaHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: colors.line },
   monthAgendaTitle: { color: colors.ink, fontSize: 18, lineHeight: 24, fontWeight: '700' },
   monthAgendaCount: { color: colors.muted, fontSize: 12, lineHeight: 18 },
@@ -241,5 +294,7 @@ function createStyles(colors, palettes) { return StyleSheet.create({
   deleteConfirm: { marginTop: 8, borderTopWidth: 1, borderColor: colors.line, paddingTop: 10 }, row: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   form: { padding: 20, gap: 18 }, field: { gap: 7 }, label: { fontSize: 14, color: colors.ink, fontWeight: '600' },
   input: { minHeight: 48, borderWidth: 1, borderColor: colors.line, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 12, color: colors.ink, fontSize: 16, backgroundColor: colors.surface },
-  invalid: { borderColor: colors.error }, switchRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }
+  invalid: { borderColor: colors.error }, switchRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  moreButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderColor: colors.line },
+  moreExpanded: { transform: [{ rotate: '90deg' }] }
 }); }
