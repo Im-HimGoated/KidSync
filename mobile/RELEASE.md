@@ -8,11 +8,9 @@ numbers and the exact submission target. It contains no private key, credential
 path or Apple account login. It does not start builds, upload anything, submit an
 App Review request or invite testers when changes are pushed to Git.
 
-## Version 1.0 launch checklist (November 28, 2026)
+## Version 1.0 launch checklist
 
-The US iPhone release under Coding Minds, Inc. is **Waiting for Review**.
-Version 1.0 includes **1.0.0 (4)** and is configured to release automatically
-after approval. [App Review](https://appstoreconnect.apple.com/apps/6838889267/distribution/reviewsubmissions)
+Apple rejected the US version 1.0 submission on November 29, 2026 and requested more information under Guideline 2.1. **Build 4 is still selected.** The version is configured for automatic release after approval. [App Review](https://appstoreconnect.apple.com/apps/6838889267/distribution/reviewsubmissions)
 
 - [x] Upload build 4, record its encryption declaration, and enable internal
   TestFlight testing. The signed archive passed signature and provisioning checks.
@@ -38,6 +36,29 @@ after approval. [App Review](https://appstoreconnect.apple.com/apps/6838889267/d
   on November 28, 2026 at 5:43 p.m. PST and confirmed **Waiting for Review**
   for both the submission and the app version.
 - [ ] After Apple approves the submission, verify the public US App Store listing.
+
+### November 29 review follow-up
+
+Apple asked for a physical-device video, the app’s purpose and audience, reviewer setup instructions, third-party services, regional differences, and relevant content rights documentation. Apple did not cite a separate technical defect in its message.
+
+- [x] Verify that Apple’s saved fictional reviewer login opens the **Review Family** calendar. **Library story time** repeats Mondays and **Family picnic** repeats Saturdays.
+- [x] Identify all four photographs bundled in build 4. Each file matched the credited Pexels source. The artwork document includes photographer credits, source links and the applicable licenses. [Artwork sources and licenses](../assets/kidssync-build-4-artwork-credits.pdf)
+- [x] Deploy the reporting links in website Help, beside shared comments, and on the privacy page. Check production reporting links and the exact artwork PDF. Verify the existing owner ban against a local database fixture.
+- [x] Save and read back Apple’s expanded private reviewer Notes, including the known sharing limitation, services, walkthrough and artwork link. App Store Connect confirmed build 4 remained selected and the submission remained unresolved.
+- [x] Change the website’s shared-calendar view to request only the selected calendar. Revocation clears the open view on refresh. Delayed responses cannot overwrite another calendar’s draft. The tested website uses the same checked function whose definition was verified in production.
+- [ ] Resolve a separate calendar privacy issue found during our review. Inspection of production policy definitions on November 29 confirmed that an active calendar membership can grant read access to the owner’s combined schedule. An owner’s ban disables that membership, its invite link, comments and edits, but another active membership with the same owner can retain access to the combined data. Verify server-enforced calendar isolation with two calendars belonging to the same owner before resubmission.
+- [ ] Add the physical-iPhone recording to the private reviewer Notes and verify the link plays without a login.
+- [ ] Resubmit after the outstanding items are resolved, then check Apple’s decision.
+
+### Physical-iPhone recording guide
+
+Wait for the corrected TestFlight candidate. Use a physical iPhone with the latest public iOS and show the version and build being submitted. The following labels were checked against build 4 and should be confirmed on its replacement. Use fictional names and activities. Have two controlled test accounts available for the sharing demonstration. Keep the reusable Apple reviewer account intact and keep passwords, inboxes and verification codes out of the recording.
+
+1. Start at the iPhone Home Screen and launch KidsSync. Show **Set up my calendar**, complete the setup, and choose **Save & continue**. Show creation of a disposable account and a successful email/password sign-in.
+2. As the calendar owner, create a fictional plan with a pickup time and packing item. Open **Calendar**, show the plan in **Day** or **Week**, then open its activity details.
+3. Show the second test account’s shared comment. From **You → Open web calendar**, sign in to the companion website if prompted. Show **Report comment by email** or **Help → Report abusive behavior or content**. Open the draft, then cancel it.
+4. Using the owner’s test account on the website, open **Share → People → Ban** for the test member. Describe it as a ban from that calendar. The iPhone membership action is **Family → People → Calendar access → Remove access**.
+5. Finish on the iPhone signed into the disposable account. Open **You → Delete account**, enter its current password privately, acknowledge deletion and show the confirmation. Build 4 is free and has no paid flow to demonstrate.
 
 ## Previous candidate, build 3 (November 28, 2026)
 

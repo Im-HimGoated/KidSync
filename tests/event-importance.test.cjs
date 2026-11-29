@@ -186,18 +186,18 @@ test("browser shared changes verify account and revision and send the exact one-
   let rendered = 0;
   const contextValues = { sharedCalendarState: scope, cloudSession: { user: { id: "editor" } },
     canEditSharedCalendar: () => true, renderSharedCalendarEvents: () => { rendered++; }, cloudClient: {
-      from(table) { calls.push(table); return this; },
-      select(columns) { calls.push(columns); return this; },
-      eq(key, value) { calls.push([key, value]); return this; },
-      async maybeSingle() { return { data: { updated_at: version } }; },
       async rpc(name, args) {
         calls.push([name, JSON.parse(JSON.stringify(args))]);
-        return { data: { ownerId: "owner", calendarId: "school", canWrite: true, calendar: { id: "school", ownerId: "owner", data } } };
+        return { data: { ownerId: "owner", calendarId: "school", role: "editor", canWrite: true, updated_at: version,
+          calendar: { id: "school", ownerId: "owner", role: "editor", data } } };
       }
     } };
-  const ctx = context(contextValues, ["persistSharedCalendarActivities"]);
+  const ctx = context(contextValues, ["readVerifiedSharedCalendar", "persistSharedCalendarActivities"]);
   assert.equal(await ctx.persistSharedCalendarActivities(change, scope, "editor"), true);
-  assert.deepEqual(calls, ["family_schedules", "updated_at", ["user_id", "owner"], [
+  assert.deepEqual(calls, [[
+    "mutate_shared_calendar_activities_checked",
+    { calendar_owner_id: "owner", shared_calendar_id: "school", expected_updated_at: null, changes: [], expected_actor_id: "editor" }
+  ], [
     "mutate_shared_calendar_activities_checked",
     { calendar_owner_id: "owner", shared_calendar_id: "school", expected_updated_at: version, changes: [change], expected_actor_id: "editor" }
   ]]);
@@ -208,12 +208,14 @@ test("browser shared changes verify account and revision and send the exact one-
   assert.deepEqual(calls.at(-1)[1].changes, [{ original: change.event, event: null }]);
   assert.deepEqual(scope.shared.activities.map(activity => activity.id), ["unrelated"]);
   assert.equal(rendered, 2);
-  ctx.cloudClient.maybeSingle = async () => {
+  const rpc = ctx.cloudClient.rpc;
+  ctx.cloudClient.rpc = async (name, args) => {
     ctx.cloudSession.user.id = "other";
-    return { data: { updated_at: version } };
+    return rpc(name, args);
   };
   assert.equal(await ctx.persistSharedCalendarActivities({ original, event: null }, scope, "editor"), false);
-  assert.equal(calls.length, 11);
+  assert.equal(calls.length, 5);
+  assert.deepEqual(calls.at(-1)[1].changes, []);
 });
 
 test("a conflict keeps the shared editor and its original open while refreshing calendar data", async () => {
@@ -225,7 +227,7 @@ test("a conflict keeps the shared editor and its original open while refreshing 
     cloudSession: { user: { id: "editor" } }, sharedCalendarState: scope, canEditSharedCalendar: () => true,
     persistSharedCalendarActivities: async change => { calls.push(change); throw Object.assign(new Error("Changed"), { code: "40001" }); },
     reportClientError: noop, refreshSharedCalendarLive: () => { calls.push("refresh"); }, confirm: () => true
-  }, ["submitSharedEvent", "deleteSharedEvent"]);
+  }, ["sharedCalendarAccessEnded", "submitSharedEvent", "deleteSharedEvent"]);
   await ctx.deleteSharedEvent();
   assert.equal(calls[0].event, null);
   assert.equal(calls[0].original, original);

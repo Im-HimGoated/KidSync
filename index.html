@@ -15356,6 +15356,7 @@
     let generatedShareDetails = null;
     let ownerCalendarComments = [];
     let sharedCalendarComments = [];
+    let sharedCommentDraftScope = "";
     let sharedCalendarRefreshTimer = null;
     let sharedCalendarRefreshBusy = false;
 
@@ -21119,7 +21120,7 @@
       const list = document.getElementById("invitationList");
       const badge = document.getElementById("invitationBadge");
       const mailboxButton = document.getElementById("openInvitations");
-      const pendingCount = calendarInvitations.filter(invitation => invitation.status === "pending").length;
+      const pendingCount = calendarInvitations.filter(invitation => invitationNeedsAcceptance(invitation)).length;
       badge.textContent = String(pendingCount);
       badge.hidden = pendingCount === 0;
       mailboxButton.classList.toggle("has-unread", pendingCount > 0);
@@ -21131,8 +21132,8 @@
         return;
       }
       list.innerHTML = calendarInvitations.map(invitation => {
-        const pending = invitation.status === "pending";
-        const active = invitation.status === "active";
+        const pending = invitationNeedsAcceptance(invitation);
+        const active = invitation.status === "active" && invitation.member_user_id === cloudSession?.user?.id;
         const note = String(invitation.invitation_note || "").trim();
         const stateLabel = t(pending ? "invitations.new" : "invitations.accepted");
         return `<article class="invitation-card${pending ? " is-new" : ""}"><span class="invitation-copy"><span class="mailbox-card-heading"><strong>${escapeHtml(invitation.calendar_name || t("calendars.default"))}</strong><span class="invitation-state${pending ? " is-new" : ""}">${escapeHtml(stateLabel)}</span></span><span>${escapeHtml(t("invitations.from", { email: invitationOwnerLabel(invitation) }))}</span>${note ? `<span>“${escapeHtml(note)}”</span>` : ""}<span class="role-pill">${escapeHtml(memberRoleLabel(invitation.role))}</span></span><span class="invitation-actions">${pending ? `<button class="primary-btn invite-answer" type="button" data-id="${escapeHtml(invitation.id)}" data-status="active">${escapeHtml(t("invitations.accept"))}</button><button class="ghost-btn invite-answer" type="button" data-id="${escapeHtml(invitation.id)}" data-status="declined">${escapeHtml(t("invitations.decline"))}</button>` : ""}${active ? `<button class="primary-btn invite-view" type="button" data-id="${escapeHtml(invitation.id)}">${escapeHtml(t("invitations.view"))}</button>` : ""}</span></article>`;
@@ -21141,22 +21142,38 @@
       list.querySelectorAll(".invite-view").forEach(button => button.addEventListener("click", () => viewSharedCalendar(button.dataset.id)));
     }
 
+    function invitationNeedsAcceptance(invitation) {
+      // Legacy active invitations can predate binding a recipient's account ID.
+      return invitation.status === "pending" || (invitation.status === "active" && invitation.member_user_id == null);
+    }
+
     async function refreshInvitations() {
-      if (!cloudClient || !cloudSession?.user?.email) return;
+      const actor = cloudSession?.user;
+      if (!cloudClient || !actor?.id || !actor.email) return false;
       try {
         const { data, error } = await cloudClient.from("calendar_members")
-          .select("id,owner_id,owner_email,calendar_id,calendar_name,invite_token,invitation_note,status,role,created_at")
-          .eq("member_email", normalizeEmail(cloudSession.user.email))
+          .select("id,owner_id,owner_email,calendar_id,calendar_name,invite_token,invitation_note,status,role,member_user_id,created_at")
+          .eq("member_email", normalizeEmail(actor.email))
           .in("status", ["pending", "active"])
           .order("created_at", { ascending: false });
+        if (cloudSession?.user?.id !== actor.id) return false;
         if (error) throw error;
         calendarInvitations = Array.isArray(data) ? data : [];
       } catch (error) {
         reportClientError(error, "invitation-load");
-        calendarInvitations = [];
+        return false;
       }
       renderInvitations();
       revealLinkedInvitation();
+      return true;
+    }
+
+    function consumeLinkedInvitation(token) {
+      if (!token || pendingInviteToken !== token) return;
+      pendingInviteToken = "";
+      const url = new URL(location.href);
+      url.searchParams.delete("invite");
+      history.replaceState(history.state, "", url.pathname + url.search + url.hash);
     }
 
     function revealLinkedInvitation() {
@@ -21164,7 +21181,7 @@
       const description = document.getElementById("invitationDialogDescription");
       const invitation = calendarInvitations.find(item => item.invite_token === pendingInviteToken);
       description.textContent = t(invitation ? "invitations.opened" : "invitations.wrongAccount");
-      if (invitation?.status === "active") {
+      if (invitation?.status === "active" && invitation.member_user_id === cloudSession?.user?.id) {
         const dialog = document.getElementById("invitationsDialog");
         if (dialog.open) dialog.close();
         viewSharedCalendar(invitation.id);
@@ -21185,8 +21202,7 @@
       const { error } = await cloudClient.rpc("respond_calendar_invitation", { invitation_id: invitationId, next_status: status });
       if (!error) {
         if (linkedInvitation) {
-          history.replaceState(null, "", `${location.pathname}${location.hash}`);
-          pendingInviteToken = "";
+          consumeLinkedInvitation(linkedInvitation.invite_token);
         }
         await refreshInvitations();
         if (linkedInvitation && status === "active") {
@@ -21202,6 +21218,7 @@
     function canEditSharedCalendar() {
       return Boolean(
         cloudSession?.user?.id
+        && sharedCalendarState?.actorId === cloudSession.user.id
         && !sharedCalendarState?.publicPreview
         && sharedCalendarState?.invitation?.status === "active"
         && normalizeMemberRole(sharedCalendarState.invitation.role) === "editor"
@@ -21212,6 +21229,7 @@
       const role = normalizeMemberRole(sharedCalendarState?.invitation?.role);
       return Boolean(
         cloudSession?.user?.id
+        && sharedCalendarState?.actorId === cloudSession.user.id
         && !sharedCalendarState?.publicPreview
         && sharedCalendarState?.invitation?.status === "active"
         && ["commenter", "editor"].includes(role)
@@ -21272,12 +21290,16 @@
     }
 
     async function refreshSharedCalendarComments() {
-      if (!sharedCalendarState?.invitation) return;
+      const scope = sharedCalendarState;
+      if (!scope?.actorId || scope.actorId !== cloudSession?.user?.id || scope.invitation.status !== "active") return;
       try {
-        const invitation = sharedCalendarState.invitation;
-        sharedCalendarComments = await fetchCalendarComments(invitation.owner_id, invitation.calendar_id);
+        const invitation = scope.invitation;
+        const comments = await fetchCalendarComments(invitation.owner_id, invitation.calendar_id);
+        if (sharedCalendarState !== scope || scope.actorId !== cloudSession?.user?.id) return;
+        sharedCalendarComments = comments;
         renderCalendarComments("sharedCommentList", sharedCalendarComments);
       } catch (error) {
+        if (sharedCalendarState !== scope || scope.actorId !== cloudSession?.user?.id) return;
         reportClientError(error, "shared-comments-load");
         sharedCalendarComments = [];
         renderCalendarComments("sharedCommentList", sharedCalendarComments);
@@ -21318,18 +21340,33 @@
       event.preventDefault();
       const input = document.getElementById("sharedCommentBody");
       const status = document.getElementById("sharedCommentStatus");
-      const body = input.value.trim();
+      const draft = input.value;
+      const body = draft.trim();
       if (!body || !canCommentSharedCalendar()) return;
-      const invitation = sharedCalendarState.invitation;
+      const scope = sharedCalendarState;
+      const invitation = scope.invitation;
+      const isCurrent = () => sharedCalendarState === scope && cloudSession?.user?.id === scope.actorId;
       try {
         await insertCalendarComment(invitation.owner_id, invitation.calendar_id, body);
-        input.value = "";
-        status.textContent = t("comments.posted");
+        if (!isCurrent()) return;
+        if (input.value === draft) {
+          input.value = "";
+          status.textContent = t("comments.posted");
+        }
         await refreshSharedCalendarComments();
       } catch (error) {
+        if (!isCurrent()) return;
         reportClientError(error, "shared-comment-save");
-        status.textContent = t("comments.failed");
+        if (input.value === draft) status.textContent = t("comments.failed");
       }
+    }
+
+    function setSharedCommentDraftScope(actorId, invitation) {
+      const key = invitation ? JSON.stringify([actorId, invitation.owner_id, invitation.calendar_id]) : "";
+      if (sharedCommentDraftScope === key) return;
+      sharedCommentDraftScope = key;
+      document.getElementById("sharedCommentBody").value = "";
+      document.getElementById("sharedCommentStatus").textContent = "";
     }
 
     function renderSharedCalendarEvents() {
@@ -21377,10 +21414,13 @@
 
     async function openLinkedCalendarPreview() {
       if (!pendingInviteToken) return;
+      const token = pendingInviteToken;
+      stopSharedCalendarLiveRefresh();
+      setSharedCommentDraftScope(null, null);
       const title = document.getElementById("sharedCalendarTitle");
       const list = document.getElementById("sharedCalendarEvents");
       const dialog = document.getElementById("sharedCalendarDialog");
-      sharedCalendarState = {
+      const scope = sharedCalendarState = {
         publicPreview: true,
         invitation: { role: "viewer", status: "preview", invitation_note: "" },
         schedule: {},
@@ -21397,7 +21437,8 @@
       }
 
       try {
-        const { data, error } = await cloudClient.rpc("get_shared_calendar_preview", { shared_invite_token: pendingInviteToken });
+        const { data, error } = await cloudClient.rpc("get_shared_calendar_preview", { shared_invite_token: token });
+        if (sharedCalendarState !== scope || pendingInviteToken !== token || !dialog.open) return;
         if (error || !data?.shared) throw error || new Error("Shared calendar not found");
         const invitation = {
           role: normalizeMemberRole(data.role),
@@ -21422,6 +21463,7 @@
         renderSharedCalendarEvents();
         startSharedCalendarLiveRefresh();
       } catch (error) {
+        if (sharedCalendarState !== scope || pendingInviteToken !== token || !dialog.open) return;
         reportClientError(error, "shared-calendar-preview");
         list.innerHTML = `<p class="invitation-empty">${escapeHtml(t("invitations.unavailable"))}</p>`;
       }
@@ -21441,14 +21483,12 @@
         return;
       }
 
-      await refreshInvitations();
-      const invitation = calendarInvitations.find(item => item.invite_token === pendingInviteToken);
-      if (invitation?.status === "active") {
-        await viewSharedCalendar(invitation.id);
-        return;
-      }
+      const token = pendingInviteToken;
+      if (!await refreshInvitations() || token !== pendingInviteToken) return;
+      const invitation = calendarInvitations.find(item => item.invite_token === token);
 
       if (!invitation) {
+        if (!sharedCalendarState?.publicPreview) return;
         sharedCalendarState.emailMismatch = true;
         sharedCalendarState.accessMessage = t("invitations.wrongAccountPreview", { email: normalizeEmail(cloudSession.user.email || "") });
         configureSharedCalendarAccess();
@@ -21462,35 +21502,91 @@
       if (!invitationsDialog.open) invitationsDialog.showModal();
     }
 
+    async function readVerifiedSharedCalendar(invitation, actorId) {
+      const { data, error } = await cloudClient.rpc("mutate_shared_calendar_activities_checked", {
+        calendar_owner_id: invitation.owner_id, shared_calendar_id: invitation.calendar_id,
+        expected_updated_at: null, changes: [], expected_actor_id: actorId
+      });
+      if (error) throw error;
+      const calendar = data?.calendar;
+      if (data?.ownerId !== invitation.owner_id || data?.calendarId !== invitation.calendar_id
+        || calendar?.ownerId !== invitation.owner_id || calendar?.id !== invitation.calendar_id
+        || !["viewer", "commenter", "editor"].includes(data.role) || calendar.role !== data.role
+        || data.canWrite !== (data.role === "editor") || typeof data.updated_at !== "string" || !data.updated_at
+        || !Array.isArray(calendar.data?.activities) || !Array.isArray(calendar.data?.kids)) {
+        throw new Error("Shared calendar confirmation is invalid");
+      }
+      return { role: data.role, updatedAt: data.updated_at, shared: { kids: calendar.data.kids, activities: calendar.data.activities } };
+    }
+
+    function applyVerifiedSharedCalendar(scope, result) {
+      const changed = scope.invitation.status !== "active" || scope.invitation.role !== result.role || scope.updatedAt !== result.updatedAt;
+      scope.invitation = { ...scope.invitation, status: "active", role: result.role };
+      scope.shared = result.shared;
+      scope.updatedAt = result.updatedAt;
+      if (!changed) return;
+      if (result.role !== "editor" && document.getElementById("sharedEventDialog").open) {
+        document.getElementById("sharedEventDialog").close();
+        scope.eventDraft = null;
+      }
+      configureSharedCalendarAccess();
+      renderSharedCalendarEvents();
+    }
+
+    function sharedCalendarAccessEnded(error) {
+      return error?.code === "P0002" || (error?.code === "42501" && error.message === "Active calendar membership required");
+    }
+
+    function clearUnavailableSharedCalendar() {
+      stopSharedCalendarLiveRefresh();
+      sharedCalendarState = null;
+      sharedCalendarComments = [];
+      for (const id of ["sharedEventDialog", "familyCoordinationDialog"]) {
+        const dialog = document.getElementById(id);
+        if (dialog?.open) dialog.close();
+      }
+      document.getElementById("sharedCoordinationButton")?.remove();
+      setSharedCommentDraftScope(null, null);
+      renderCalendarComments("sharedCommentList", []);
+      configureSharedCalendarAccess();
+      document.getElementById("sharedCommentsPanel").hidden = true;
+      document.getElementById("sharedCalendarTitle").textContent = t("invitations.sharedTitle");
+      document.getElementById("sharedCalendarDescription").textContent = t("invitations.unavailable");
+      document.getElementById("sharedCalendarEvents").textContent = "";
+    }
+
     async function viewSharedCalendar(invitationId) {
       const invitation = calendarInvitations.find(item => item.id === invitationId && item.status === "active");
-      if (!invitation || !cloudClient) return;
+      const actorId = cloudSession?.user?.id;
+      if (!invitation || !cloudClient || !actorId || invitation.member_user_id !== actorId) return;
+      consumeLinkedInvitation(invitation.invite_token);
+      const dialog = document.getElementById("sharedCalendarDialog");
+      if (dialog.open && sharedCalendarState?.actorId === actorId && sharedCalendarState.invitation.id === invitationId) return;
+      stopSharedCalendarLiveRefresh();
+      setSharedCommentDraftScope(actorId, invitation);
       const title = document.getElementById("sharedCalendarTitle");
       const list = document.getElementById("sharedCalendarEvents");
       title.textContent = invitation.calendar_name || t("invitations.sharedTitle");
-      sharedCalendarState = { invitation, schedule: {}, shared: { kids: [], activities: [] } };
+      const scope = { actorId, invitation: { ...invitation, status: "loading" }, shared: { kids: [], activities: [] } };
+      sharedCalendarState = scope;
+      document.getElementById("sharedCoordinationButton")?.remove();
       sharedCalendarComments = [];
       configureSharedCalendarAccess();
       renderCalendarComments("sharedCommentList", sharedCalendarComments);
-      document.getElementById("sharedCommentStatus").textContent = "";
       list.innerHTML = `<p class="invitation-empty">${escapeHtml(t("save.syncing"))}</p>`;
-      const dialog = document.getElementById("sharedCalendarDialog");
       if (!dialog.open) dialog.showModal();
       try {
-        const [{ data, error }] = await Promise.all([
-          cloudClient.from("family_schedules").select("schedule").eq("user_id", invitation.owner_id).maybeSingle(),
-          refreshSharedCalendarComments()
-        ]);
-        if (error) throw error;
-        const schedule = data?.schedule || {};
-        const shared = schedule.calendarData?.[invitation.calendar_id] || schedule;
-        sharedCalendarState = { invitation, schedule, shared };
-        configureSharedCalendarAccess();
-        renderSharedCalendarEvents();
+        const result = await readVerifiedSharedCalendar(invitation, actorId);
+        if (sharedCalendarState !== scope || !dialog.open || cloudSession?.user?.id !== actorId) return;
+        applyVerifiedSharedCalendar(scope, result);
         startSharedCalendarLiveRefresh();
+        await refreshSharedCalendarComments();
       } catch (error) {
+        if (sharedCalendarState !== scope || !dialog.open || cloudSession?.user?.id !== actorId) return;
+        if (sharedCalendarAccessEnded(error)) { clearUnavailableSharedCalendar(); return; }
         reportClientError(error, "shared-calendar-load");
         list.innerHTML = `<p class="invitation-empty">${escapeHtml(t("invitations.unavailable"))}</p>`;
+        startSharedCalendarLiveRefresh();
       }
     }
 
@@ -21506,38 +21602,30 @@
     }
 
     async function refreshSharedCalendarLive() {
-      if (sharedCalendarRefreshBusy || document.hidden || !navigator.onLine || !sharedCalendarState?.invitation || !cloudClient) return;
+      if (!sharedCalendarState?.invitation) return;
       const scope = sharedCalendarState;
+      if (!scope.publicPreview && scope.actorId !== cloudSession?.user?.id) { clearUnavailableSharedCalendar(); return; }
+      if (sharedCalendarRefreshBusy || document.hidden || !navigator.onLine || scope.savingEvent || !cloudClient) return;
       const previousShared = scope.shared;
-      if (scope.savingEvent) return;
       sharedCalendarRefreshBusy = true;
       const { invitation } = scope;
       try {
-        let schedule = {};
-        let shared = {};
         if (scope.publicPreview) {
           const { data, error } = await cloudClient.rpc("get_shared_calendar_preview", { shared_invite_token: pendingInviteToken });
+          if (sharedCalendarState !== scope) return;
           if (error) throw error;
-          shared = data?.shared || {};
+          if (!data?.shared) { clearUnavailableSharedCalendar(); return; }
+          scope.shared = data.shared;
+          if (JSON.stringify(previousShared) !== JSON.stringify(scope.shared)) renderSharedCalendarEvents();
         } else {
-          const [{ data, error }] = await Promise.all([
-            cloudClient.from("family_schedules").select("schedule").eq("user_id", invitation.owner_id).maybeSingle(),
-            refreshSharedCalendarComments()
-          ]);
-          if (error) throw error;
-          schedule = data?.schedule || {};
-          shared = schedule.calendarData?.[invitation.calendar_id] || schedule;
-        }
-        if (sharedCalendarState !== scope || scope.shared !== previousShared || scope.savingEvent) return;
-        const previousActivities = JSON.stringify(previousShared?.activities || []);
-        const nextActivities = JSON.stringify(shared?.activities || []);
-        sharedCalendarState.schedule = schedule;
-        sharedCalendarState.shared = shared;
-        if (previousActivities !== nextActivities) {
-          configureSharedCalendarAccess();
-          renderSharedCalendarEvents();
+          const result = await readVerifiedSharedCalendar(invitation, scope.actorId);
+          if (sharedCalendarState !== scope || scope.actorId !== cloudSession?.user?.id || scope.shared !== previousShared || scope.savingEvent) return;
+          applyVerifiedSharedCalendar(scope, result);
+          await refreshSharedCalendarComments();
         }
       } catch (error) {
+        if (sharedCalendarState !== scope) return;
+        if (!scope.publicPreview && sharedCalendarAccessEnded(error)) { clearUnavailableSharedCalendar(); return; }
         reportClientError(error, "shared-calendar-refresh");
       } finally {
         sharedCalendarRefreshBusy = false;
@@ -21610,14 +21698,13 @@
       const isCurrent = () => sharedCalendarState === scope && cloudSession?.user?.id === actorId && canEditSharedCalendar();
       if (!actorId || !cloudClient || !isCurrent()) return false;
       const { invitation } = scope;
-      const { data, error } = await cloudClient.from("family_schedules").select("updated_at").eq("user_id", invitation.owner_id).maybeSingle();
+      const verified = await readVerifiedSharedCalendar(invitation, actorId);
       if (!isCurrent()) return false;
-      if (error) throw error;
-      if (!data?.updated_at) throw new Error("Shared calendar is unavailable");
+      if (verified.role !== "editor") { applyVerifiedSharedCalendar(scope, verified); return false; }
       const { data: result, error: updateError } = await cloudClient.rpc("mutate_shared_calendar_activities_checked", {
         calendar_owner_id: invitation.owner_id,
         shared_calendar_id: invitation.calendar_id,
-        expected_updated_at: data.updated_at,
+        expected_updated_at: verified.updatedAt,
         changes: [change],
         expected_actor_id: actorId
       });
@@ -21628,6 +21715,7 @@
         throw new Error("Shared calendar confirmation is invalid");
       }
       scope.shared = result.calendar.data;
+      scope.updatedAt = result.updated_at;
       renderSharedCalendarEvents();
       return true;
     }
@@ -21647,6 +21735,7 @@
         if (saved && dialog.open) dialog.close();
       } catch (error) {
         if (sharedCalendarState !== scope || cloudSession?.user?.id !== actorId || !dialog.open) return;
+        if (sharedCalendarAccessEnded(error)) { clearUnavailableSharedCalendar(); return; }
         reportClientError(error, operation);
         conflicted = error?.code === "40001";
         status.textContent = t(conflicted ? "invitations.saveConflict" : "invitations.saveFailed");
@@ -22121,8 +22210,9 @@
       await refreshInvitations();
     });
     document.getElementById("closeInvitations").addEventListener("click", () => document.getElementById("invitationsDialog").close());
-    document.getElementById("closeSharedCalendar").addEventListener("click", () => {
-      document.getElementById("sharedCalendarDialog").close();
+    document.getElementById("closeSharedCalendar").addEventListener("click", () => document.getElementById("sharedCalendarDialog").close());
+    document.getElementById("sharedCalendarDialog").addEventListener("close", event => {
+      if (event.currentTarget.open) return;
       stopSharedCalendarLiveRefresh();
       sharedCalendarState = null;
     });
