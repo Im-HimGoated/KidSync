@@ -725,13 +725,29 @@ is `b694b3a`.
   production bundle export also completed successfully. Local logs are
   `/private/tmp/kidssync-document-branch-full-tests.log` and
   `/private/tmp/kidssync-document-branch-ios-export.log`.
-- **Native document acceptance is pending.** A separate disposable iPhone 16 Pro
-  simulator (`70AD2E5D-053F-401B-9861-80B12BF8E1D7`) did not finish its initial
-  iOS boot/Launch Services migration. Bounded device and coordinated host-service
-  recovery did not reach KidsSync. The XCTest runner built, but the document
-  flow did not execute; this is not a passed UI test.
-- Planned native acceptance uses the actual importer, editor and production
-  save functions with persistent local test storage. It must still verify
-  source toggling, parse/review, explicit Save, reopen and process-restart
-  readback. It will not establish live Supabase or physical-device acceptance.
-  No live records or signed-in simulator data were changed by this work.
+- **Native document acceptance passed** on the released private iPhone 16 Pro
+  simulator (`3ABED4E8-FE17-4F4E-A181-5B3FDCAFE556`, iOS 26.5). Two XCTest
+  cases each executed once with zero failures: `testDocumentImport` (50.385 s)
+  and `testRestartReadback` (4.843 s). The earlier disposable simulator's boot
+  failure was infrastructure-only and is not counted as acceptance.
+- The actual native importer parsed Coach Chen and Water and cleats, showed
+  and hid the original text, and preserved the date and logistics into the
+  real editor. Explicit Save changed the fixture's stored-event count from
+  zero to one. Opening that saved activity showed both logistics fields.
+  A second import with no source date kept Start date blank and blocked Save
+  with “Choose a start date.” A cold process restart then retained exactly
+  one saved activity, with the same responsible adult and packing items.
+- Production importer/editor/backend source hashes matched `b74e5c2`. The
+  fixture used production save functions with persistent AsyncStorage-backed
+  fictional transport; this proves native UI and local persistence, not live
+  Supabase sync or signed physical-device acceptance. No personal simulator,
+  live records, authentication state or build 5 source was changed.
+- Results and screenshots are under
+  `/private/tmp/kidssync-document-native-qa/document-native-final-20261129.xcresult`
+  and `document-restart-final-20261129.xcresult`. A portable evidence summary
+  and three screenshots are outside Git in
+  `/Users/andrew18/.codex/visualizations/2026/10/07/01a118a2-f109-7c82-98b3-9c8a9bd61636/document-import-native-20261129/`.
+  The first healthy-device attempt hit XCTest's 128-character identifier limit
+  before Save; only the private test query changed to an NSPredicate. The two
+  successful reruns above are the accepted evidence; no product correction
+  was needed after the automated source fixes.
