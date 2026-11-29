@@ -4211,6 +4211,7 @@
     .calendar-comment-head strong { overflow: hidden; color: var(--ink); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
     .calendar-comment-head time { flex: 0 0 auto; color: var(--muted); font-size: 11px; }
     .calendar-comment p { margin: 0; color: var(--ink); font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .calendar-comment-report { justify-self: start; display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); font-size: 13px; }
     .calendar-comment-empty { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
     .calendar-comment-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
     .calendar-comment-form label { display: grid; gap: 5px; color: var(--ink); font-size: 12px; font-weight: 800; }
@@ -11682,6 +11683,7 @@
     <div class="modal-header"><div><p class="eyebrow" data-i18n="sidebar.help">Help</p><h2 data-i18n="sidebar.helpTitle">How KidsSync works</h2></div><button class="close-btn" type="button" id="closeSidebarHelp" aria-label="Close" data-i18n-aria="aria.close">×</button></div>
     <div class="sidebar-help-body">
       <p class="dialog-intro" data-i18n="sidebar.helpIntro">A few quick ways to move through your family week.</p>
+      <p><a class="calendar-comment-report" href="/support.html#report-abuse" data-i18n="sidebar.reportAbuse">Report abusive behavior or content</a></p>
       <section class="sidebar-help-questions" aria-labelledby="sidebarHelpQuestionsTitle">
         <h3 id="sidebarHelpQuestionsTitle" data-i18n="sidebar.questionsTitle">Common questions</h3>
         <div class="sidebar-help-question-list">
@@ -11947,6 +11949,7 @@
         "sidebar.helpTitle": "How KidsSync works",
         "sidebar.helpIntro": "A few quick ways to move through your family week.",
         "sidebar.questionsTitle": "Common questions",
+        "sidebar.reportAbuse": "Report abusive behavior or content",
         "sidebar.questionAdd": "How do I add an event?",
         "sidebar.answerAdd": "Select Add event, or choose an open time in the calendar.",
         "sidebar.questionEdit": "How do I edit or delete an event?",
@@ -12329,6 +12332,7 @@
         "comments.add": "Add a comment",
         "comments.post": "Post comment",
         "comments.empty": "No comments yet.",
+        "comments.report": "Report comment by email",
         "comments.posted": "Comment posted.",
         "comments.failed": "The comment could not be saved.",
         "templates.title": "Event shortcuts",
@@ -13131,6 +13135,7 @@
         "sidebar.helpTitle": "KidsSync 使用方法",
         "sidebar.helpIntro": "几种快速安排家庭一周的方法。",
         "sidebar.questionsTitle": "常见问题",
+        "sidebar.reportAbuse": "举报不当行为或内容",
         "sidebar.questionAdd": "如何添加活动？",
         "sidebar.answerAdd": "选择“添加活动”，或点击日历中的空闲时间。",
         "sidebar.questionEdit": "如何编辑或删除活动？",
@@ -13513,6 +13518,7 @@
         "comments.add": "添加评论",
         "comments.post": "发表评论",
         "comments.empty": "暂无评论。",
+        "comments.report": "通过电子邮件举报评论",
         "comments.posted": "评论已发布。",
         "comments.failed": "无法保存评论。",
         "templates.title": "活动快捷模板",
@@ -21226,9 +21232,20 @@
     function renderCalendarComments(targetId, comments) {
       const list = document.getElementById(targetId);
       if (!list) return;
-      list.innerHTML = comments.length
-        ? comments.map(comment => `<article class="calendar-comment"><span class="calendar-comment-head"><strong>${escapeHtml(comment.author_email || "")}</strong><time datetime="${escapeHtml(comment.created_at || "")}">${escapeHtml(commentDateLabel(comment.created_at))}</time></span><p>${escapeHtml(comment.body || "")}</p></article>`).join("")
-        : `<p class="calendar-comment-empty">${escapeHtml(t("comments.empty"))}</p>`;
+      if (!comments.length) {
+        list.innerHTML = `<p class="calendar-comment-empty">${escapeHtml(t("comments.empty"))}</p>`;
+        return;
+      }
+      list.innerHTML = comments.map(comment => {
+        const hasReference = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(comment.id);
+        const subject = hasReference ? `KidsSync abuse report (comment ${comment.id})` : "KidsSync abuse report";
+        const reportUrl = "mailto:andrewsun710@gmail.com?subject=" + encodeURIComponent(subject);
+        return `<article class="calendar-comment">
+          <span class="calendar-comment-head"><strong>${escapeHtml(comment.author_email || "")}</strong><time datetime="${escapeHtml(comment.created_at || "")}">${escapeHtml(commentDateLabel(comment.created_at))}</time></span>
+          <p>${escapeHtml(comment.body || "")}</p>
+          <a class="calendar-comment-report" href="${escapeHtml(reportUrl)}">${escapeHtml(t("comments.report"))}</a>
+        </article>`;
+      }).join("");
     }
 
     async function fetchCalendarComments(ownerId, calendarId) {
