@@ -188,7 +188,7 @@ export default function FamilyScreen({ language = 'en', client, user, calendars 
     let pickups = [], pickupUnavailable = false;
     try { pickups = await coordination.listCalendarPickups(client, account, sharedCalendar, { startDate: today, endDate: rangeEnd }); }
     catch { pickupUnavailable = true; }
-    return { invitation, calendar: sharedCalendar, pickups, pickupUnavailable };
+    return { invitation, role: sharedCalendar.role, calendar: sharedCalendar, pickups, pickupUnavailable };
   }
 
   async function load({ pull = false, quiet = false } = {}) {

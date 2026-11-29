@@ -1,6 +1,8 @@
 // Uses the existing Supabase schema and the caller's current session.user.
 // RLS remains the authority; explicit filters also keep each request scoped to
 // the captured account/calendar when native screens change while awaiting I/O.
+const { readSharedCalendar } = require('./mobile-shared-calendar');
+
 const MEMBER_TABLE = 'calendar_members';
 const COMMENT_TABLE = 'calendar_comments';
 const MEMBER_COLUMNS = 'id,owner_id,owner_email,calendar_id,calendar_name,member_email,member_user_id,invite_token,role,invitation_note,status,created_at';
@@ -112,8 +114,10 @@ async function listCalendarInvitations(client, account) {
   return invitations.map(member => {
     checkedMember(member, { email: user.email });
     if (!['pending', 'active'].includes(member.status)) throw new Error('This invitation is unavailable.');
-    return member;
-  });
+    // An older active invitation without a bound account must be accepted
+    // once before the recipient can read its calendar.
+    return member.status === 'active' && member.member_user_id == null ? { ...member, status: 'pending' } : member;
+  }).filter(member => member.member_user_id == null || member.member_user_id === user.id);
 }
 
 async function inviteCalendarMember(client, account, calendar, { email, role = 'viewer', note = '' } = {}) {
@@ -173,7 +177,9 @@ async function respondCalendarInvitation(client, account, invitationId, status) 
   const user = accountScope(account);
   if (!['active', 'declined'].includes(status)) throw new Error('Choose Accept or Decline.');
   const invitation = await recipientInvitation(client, user, invitationId);
-  if (invitation.status === 'banned') throw new Error('This invitation is no longer available.');
+  if (invitation.status === 'banned' || (invitation.member_user_id != null && invitation.member_user_id !== user.id)) {
+    throw new Error('This invitation is no longer available.');
+  }
   await resultOf(client.rpc('respond_calendar_invitation', { invitation_id: invitation.id, next_status: status }));
   const saved = await recipientInvitation(client, user, invitation.id);
   if (saved.status !== status || saved.member_user_id !== user.id) {
@@ -187,40 +193,8 @@ async function readMemberCalendar(client, account, invitationId) {
   const invitation = await recipientInvitation(client, user, invitationId);
   if (invitation.status !== 'active') throw new Error('Accept this calendar invitation before opening it.');
   if (invitation.member_user_id !== user.id) throw new Error('Accept this invitation with the invited account first.');
-  // Existing active-member RLS supports this read. Do not fall back to a bearer
-  // preview if access was revoked or the authenticated read fails.
-  const row = await resultOf(client.from('family_schedules').select('schedule, updated_at')
-    .eq('user_id', invitation.owner_id).maybeSingle());
-  if (!row?.schedule || typeof row.schedule !== 'object') throw new Error('This shared calendar is unavailable.');
-  const snapshot = row.schedule;
-  let shared;
-  if (Object.prototype.hasOwnProperty.call(snapshot, 'calendarData')) {
-    const calendars = snapshot.calendarData;
-    if (!calendars || typeof calendars !== 'object' || Array.isArray(calendars)
-      || !Object.prototype.hasOwnProperty.call(calendars, invitation.calendar_id)) {
-      throw new Error('This shared calendar is unavailable.');
-    }
-    shared = calendars[invitation.calendar_id];
-  } else {
-    // Root-level fields are safe only for the old single-calendar format.
-    if (Array.isArray(snapshot.calendars) && snapshot.calendars.length
-      && (snapshot.calendars.length !== 1 || snapshot.calendars[0]?.id !== invitation.calendar_id)) {
-      throw new Error('This shared calendar is unavailable.');
-    }
-    shared = snapshot;
-  }
-  if (!shared || typeof shared !== 'object' || Array.isArray(shared)) throw new Error('This shared calendar is unavailable.');
-  // The existing RLS returns the owner's whole row. Expose only the selected
-  // calendar's display data, never account settings/profile or other calendars.
-  return {
-    id: invitation.calendar_id, name: invitation.calendar_name || 'Family',
-    ownerId: invitation.owner_id, ownerEmail: invitation.owner_email,
-    role: invitation.role, invitation, updatedAt: row.updated_at,
-    data: {
-      kids: Array.isArray(shared.kids) ? shared.kids : [],
-      activities: Array.isArray(shared.activities) ? shared.activities : []
-    }
-  };
+  const { calendar } = await readSharedCalendar(client, user, { id: invitation.calendar_id, ownerId: invitation.owner_id });
+  return { ...calendar, ownerEmail: invitation.owner_email, invitation: { ...invitation, role: calendar.role } };
 }
 
 function buildInvitationUrl(baseUrl, member) {

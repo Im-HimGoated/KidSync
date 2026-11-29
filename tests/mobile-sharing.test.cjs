@@ -26,6 +26,7 @@ function fakeClient(...responses) {
   }
   return {
     requests,
+    auth: { getUser: async () => ok({ user: recipient }) },
     done() { assert.equal(responses.length, 0, 'Every expected server request must run'); },
     rpc(name, args) { return response({ rpc: name, args }); },
     from(table) {
@@ -71,6 +72,19 @@ test('recipient mailbox matches the current email exactly, including LIKE patter
   const wrongAccount = fakeClient(ok([member({ member_email: 'someone-else@example.com' })]));
   await assert.rejects(sharing.listCalendarInvitations(wrongAccount, recipient), /could not be confirmed/);
   await assert.rejects(sharing.listCalendarInvitations(fakeClient(ok(null)), recipient), /could not be loaded/);
+});
+
+test('legacy unbound active invitations offer acceptance and foreign bindings stay out of the inbox', async () => {
+  const old = member({ status: 'active' });
+  const bound = member({ id: 'confirmed', status: 'active', member_user_id: recipient.id });
+  const other = member({ id: 'different', status: 'active', member_user_id: 'old-account' });
+  const client = fakeClient(ok([old, bound, other]), ok(old), ok(null), ok({ ...old, member_user_id: recipient.id }));
+  assert.deepEqual(await sharing.listCalendarInvitations(client, recipient), [{ ...old, status: 'pending' }, bound]);
+  await sharing.respondCalendarInvitation(client, recipient, old.id, 'active');
+  assert.equal(client.requests[2].rpc, 'respond_calendar_invitation');
+  const stale = fakeClient(ok(other));
+  await assert.rejects(sharing.respondCalendarInvitation(stale, recipient, other.id, 'active'), /no longer available/);
+  stale.done();
 });
 
 test('new invites use actual schema roles and return only server-confirmed invitations', async () => {
@@ -173,40 +187,42 @@ test('wrong-account, banned, and invalid invitation responses never reach the mu
   await assert.rejects(sharing.respondCalendarInvitation(fakeClient(), recipient, 'member-1', 'banned'), /Accept or Decline/);
 });
 
-test('shared reads expose only the selected calendar and keep event details intact', async () => {
-  const selected = { kids: [{ name: 'Mia' }], activities: [{ id: 'one', notes: 'Bring boots', futureField: true }], settings: { private: true } };
-  const snapshot = { profile: { private: true }, activities: [{ id: 'wrong' }], calendarData: {
-    school: selected, private: { activities: [{ id: 'private' }] }
-  } };
-  const before = JSON.stringify(snapshot);
-  const client = fakeClient(ok(member({ status: 'active', member_user_id: recipient.id })), ok({ schedule: snapshot, updated_at: 'latest' }));
-  const shared = await sharing.readMemberCalendar(client, recipient, 'member-1');
-  assert.deepEqual(shared.data, { kids: selected.kids, activities: selected.activities });
-  assert.equal(shared.role, 'viewer');
-  assert.equal(shared.ownerId, owner.id);
-  assert.equal(shared.updatedAt, 'latest');
-  assert.equal(shared.data.activities[0].futureField, true);
-  assert.equal(shared.data.settings, undefined);
-  assert.equal(shared.profile, undefined);
-  assert.equal(shared.calendarData, undefined);
-  assert.deepEqual(client.requests[1].filters, [['eq', 'user_id', owner.id]]);
-  assert.equal(JSON.stringify(snapshot), before);
-  client.done();
+const revision = '2026-10-30T08:00:00Z';
+const calendarReply = role => ({
+  ownerId: owner.id, calendarId: calendar.id, role, canWrite: role === 'editor', updated_at: revision,
+  calendar: { id: calendar.id, name: calendar.name, ownerId: owner.id, role, data: {
+    kids: [{ name: 'Mia' }], activities: [{ id: 'one', notes: 'Bring boots', futureField: true }]
+  } }
 });
 
-test('missing selected calendars never fall back to another calendar or the legacy root', async () => {
-  const client = fakeClient(ok(member({ status: 'active', member_user_id: recipient.id })), ok({ schedule: {
-    calendarData: { private: { activities: [{ id: 'private' }] } }, activities: [{ id: 'root-private' }]
-  } }));
-  await assert.rejects(sharing.readMemberCalendar(client, recipient, 'member-1'), /unavailable/);
-  for (const snapshot of [
-    { calendarData: null, activities: [{ id: 'private' }] },
-    { calendars: [{ id: 'private' }, { id: 'school' }], activities: [{ id: 'private' }] },
-    { calendars: [{ id: 'private' }], activities: [{ id: 'private' }] },
-    { calendarData: {}, activities: [{ id: 'private' }] }
+test('Family loads each member role through the checked RPC and uses its latest access', async () => {
+  for (const role of ['viewer', 'commenter', 'editor']) {
+    const accepted = member({ status: 'active', member_user_id: recipient.id, role: 'editor' });
+    const reply = calendarReply(role);
+    const client = fakeClient(ok(accepted), ok(reply));
+    assert.deepEqual(await sharing.readMemberCalendar(client, recipient, accepted.id), {
+      ...reply.calendar, updatedAt: revision, ownerEmail: accepted.owner_email, invitation: { ...accepted, role }
+    });
+    assert.equal(client.requests[0].table, 'calendar_members');
+    assert.deepEqual(client.requests[1], { rpc: 'mutate_shared_calendar_activities_checked', args: {
+      calendar_owner_id: owner.id, shared_calendar_id: calendar.id, expected_actor_id: recipient.id,
+      changes: [], expected_updated_at: null, undo_token: null
+    } });
+    client.done();
+  }
+});
+
+test('Family rejects a wrong calendar response and never falls back when the scoped read fails', async () => {
+  const accepted = member({ status: 'active', member_user_id: recipient.id });
+  for (const [response, code] of [
+    [ok({ ...calendarReply('viewer'), calendarId: 'another' }), 'INVALID_RESPONSE'],
+    [{ error: { code: '42501' } }, 'FORBIDDEN'],
+    [{ error: { code: 'P0002' } }, 'NO_CALENDAR'],
+    [{ error: { code: 'PGRST202' } }, 'SETUP_REQUIRED']
   ]) {
-    const invalid = fakeClient(ok(member({ status: 'active', member_user_id: recipient.id })), ok({ schedule: snapshot }));
-    await assert.rejects(sharing.readMemberCalendar(invalid, recipient, 'member-1'), /unavailable/);
+    const client = fakeClient(ok(accepted), response);
+    await assert.rejects(sharing.readMemberCalendar(client, recipient, accepted.id), error => error.code === code);
+    assert.deepEqual(client.requests.map(request => request.table || request.rpc), ['calendar_members', 'mutate_shared_calendar_activities_checked']);
   }
 });
 
@@ -218,12 +234,11 @@ test('shared reads reject pending, revoked, or unbound access before reading own
   }
 });
 
-test('legacy single-calendar rows expose only the same shared display fields', async () => {
-  const client = fakeClient(ok(member({ status: 'active', member_user_id: recipient.id })), ok({ schedule: {
-    kids: [], activities: [{ id: 'legacy' }], profile: { private: true }, audit: [{ secret: true }]
-  } }));
-  const shared = await sharing.readMemberCalendar(client, recipient, 'member-1');
-  assert.deepEqual(shared.data, { kids: [], activities: [{ id: 'legacy' }] });
+test('an account change after loading an invitation stops the Family read before the RPC', async () => {
+  const client = fakeClient(ok(member({ status: 'active', member_user_id: recipient.id })));
+  client.auth.getUser = async () => ok({ user: { id: 'another', email: recipient.email } });
+  await assert.rejects(sharing.readMemberCalendar(client, recipient, 'member-1'), error => error.code === 'FORBIDDEN');
+  assert.equal(client.requests.length, 1);
 });
 
 test('database failures and malformed responses surface without successful fallback data', async () => {

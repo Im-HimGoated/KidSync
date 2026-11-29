@@ -1,6 +1,4 @@
-// Online-only shared event operations. The checked server RPC is required for
-// every mutation; the older whole-array RPC is intentionally never called.
-const schedules = require('./schedules');
+// Shared reads and writes both use the checked, calendar-scoped server RPC.
 
 const CHECKED_RPC = 'mutate_shared_calendar_activities_checked';
 const ROLES = ['viewer', 'commenter', 'editor', 'owner'];
@@ -38,8 +36,7 @@ function email(value) { return text(value, 'Sign in to view this shared calendar
 function scopeFor(account, calendar) {
   return { actorId: text(account?.id, 'Sign in to view this shared calendar.'), email: email(account?.email),
     ownerId: text(calendar?.ownerId || calendar?.owner_id, 'Choose a shared calendar.'),
-    calendarId: text(calendar?.id || calendar?.calendar_id, 'Choose a shared calendar.'),
-    invitationId: calendar?.invitation?.id || calendar?.invitationId || '' };
+    calendarId: text(calendar?.id || calendar?.calendar_id, 'Choose a shared calendar.') };
 }
 const current = options => { if (options?.isCurrent && !options.isCurrent()) fail('STALE_SCOPE', 'This calendar is no longer open.'); };
 async function requireAccount(client, scope, options) {
@@ -56,7 +53,7 @@ async function requireAccount(client, scope, options) {
 }
 function serverError(error) {
   if (['PGRST202', 'PGRST203', '42883'].includes(String(error?.code))) {
-    return new SharedCalendarError('SETUP_REQUIRED', 'Shared event editing needs a server update.');
+    return new SharedCalendarError('SETUP_REQUIRED', 'Shared calendars need a server update.');
   }
   if (['42501', 'PGRST301', 'PGRST302', '401', '403'].includes(String(error?.code || error?.status))) {
     return new SharedCalendarError('FORBIDDEN', 'Your calendar access changed. Refresh before continuing.');
@@ -97,7 +94,7 @@ function checkedUndo(value, scope) {
 }
 async function checkedCall(client, scope, { changes = [], expected = null, undo = null }, options) {
   current(options);
-  if (typeof client?.rpc !== 'function') fail('SETUP_REQUIRED', 'Shared event editing needs a server update.');
+  if (typeof client?.rpc !== 'function') fail('SETUP_REQUIRED', 'Shared calendars need a server update.');
   const result = await client.rpc(CHECKED_RPC, { calendar_owner_id: scope.ownerId,
     shared_calendar_id: scope.calendarId, expected_updated_at: expected, changes,
     undo_token: undo, expected_actor_id: scope.actorId });
@@ -110,59 +107,10 @@ async function checkedCall(client, scope, { changes = [], expected = null, undo 
   }
   return selected;
 }
-async function readableFallback(client, account, calendar, scope, options) {
-  let role = 'owner';
-  if (scope.actorId !== scope.ownerId) {
-    const pattern = scope.email.replace(/[\\%_]/g, '\\$&');
-    let query = client.from('calendar_members').select('id,owner_id,calendar_id,member_user_id,member_email,status,role')
-      .eq('owner_id', scope.ownerId).eq('calendar_id', scope.calendarId).eq('member_user_id', scope.actorId)
-      .ilike('member_email', pattern).eq('status', 'active');
-    if (scope.invitationId) query = query.eq('id', scope.invitationId);
-    const response = await query.maybeSingle(); current(options);
-    if (response.error) throw serverError(response.error);
-    const member = response.data;
-    if (!member?.id || member.owner_id !== scope.ownerId || member.calendar_id !== scope.calendarId
-      || member.member_user_id !== scope.actorId || member.member_email?.toLowerCase() !== scope.email
-      || member.status !== 'active' || !['viewer', 'commenter', 'editor'].includes(member.role)) {
-      fail('FORBIDDEN', 'Your calendar access changed. Refresh before continuing.');
-    }
-    role = member.role;
-  }
-  const row = await schedules.readSchedule(client, scope.ownerId); current(options);
-  const snapshot = row?.schedule;
-  if (!record(snapshot)) fail('NO_CALENDAR', 'This shared calendar is no longer available.');
-  let selected, name = calendar.name || 'Family';
-  if (own(snapshot, 'calendarData')) {
-    const metadata = Array.isArray(snapshot.calendars) ? snapshot.calendars.filter(item => item?.id === scope.calendarId) : [];
-    if (!record(snapshot.calendarData) || !own(snapshot.calendarData, scope.calendarId)
-      || !record(snapshot.calendarData[scope.calendarId]) || metadata.length !== 1) {
-      fail('NO_CALENDAR', 'This shared calendar is no longer available.');
-    }
-    selected = snapshot.calendarData[scope.calendarId]; name = metadata[0].name || name;
-  } else {
-    if (own(snapshot, 'calendars') ? !Array.isArray(snapshot.calendars) || snapshot.calendars.length !== 1
-      || snapshot.calendars[0]?.id !== scope.calendarId : scope.calendarId !== 'family') {
-      fail('NO_CALENDAR', 'This shared calendar is no longer available.');
-    }
-    selected = snapshot;
-  }
-  if (selected.activities != null && !Array.isArray(selected.activities)) fail('NO_CALENDAR', 'This shared calendar cannot be read safely.');
-  const entry = { id: scope.calendarId, ownerId: scope.ownerId, role, name, updatedAt: row.updated_at,
-    data: { kids: Array.isArray(selected.kids) ? selected.kids : [], activities: selected.activities || [] } };
-  return { shared: true, ownerId: scope.ownerId, calendarId: scope.calendarId, role: entry.role,
-    canWrite: false, setupRequired: true, updated_at: entry.updatedAt,
-    calendar: { id: entry.id, ownerId: entry.ownerId, role: entry.role, name: entry.name || calendar.name || 'Family',
-      updatedAt: entry.updatedAt, data: copy({ kids: entry.data?.kids || [], activities: entry.data?.activities || [] }) } };
-}
-
 async function readSharedCalendar(client, account, calendar, options = {}) {
   const scope = scopeFor(account, calendar);
-  const user = await requireAccount(client, scope, options);
-  try { return await checkedCall(client, scope, {}, options); }
-  catch (error) {
-    if (error?.code !== 'SETUP_REQUIRED') throw error;
-    return readableFallback(client, user, calendar, scope, options);
-  }
+  await requireAccount(client, scope, options);
+  return checkedCall(client, scope, {}, options);
 }
 function changeList(input) {
   const changes = copy(input);
@@ -187,8 +135,6 @@ function changeList(input) {
 async function mutateSharedActivities(client, account, calendar, changes, options = {}) {
   const scope = scopeFor(account, calendar), input = changeList(changes);
   await requireAccount(client, scope, options);
-  // Probe the checked RPC directly. A missing deployment never falls back to a
-  // blind write or treats the readable legacy fallback as editing capability.
   const access = await checkedCall(client, scope, {}, options);
   if (!access.canWrite) fail('FORBIDDEN', 'Editor access is required to change this calendar.');
   await requireAccount(client, scope, options);
@@ -213,7 +159,7 @@ function createSharedCalendarAdapter({ client, account, calendar, isCurrent = ()
   const captured = scopeFor(account, calendar), options = { isCurrent };
   const boundAccount = Object.freeze({ id: captured.actorId, email: captured.email });
   const boundCalendar = Object.freeze({ id: captured.calendarId, ownerId: captured.ownerId,
-    name: typeof calendar.name === 'string' ? calendar.name : 'Family', invitationId: captured.invitationId });
+    name: typeof calendar.name === 'string' ? calendar.name : 'Family' });
   const scope = Object.freeze({ kind: 'shared', actorId: captured.actorId, ownerId: captured.ownerId, calendarId: captured.calendarId });
   function check(argsClient, actorId, calendarId) {
     current(options);

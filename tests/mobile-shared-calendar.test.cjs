@@ -8,8 +8,6 @@ const version = '2026-10-30T14:00:00.123456+00:00';
 const nextVersion = '2026-10-30T14:00:00.123457+00:00';
 const activity = extra => ({ id: 'event-1', title: 'Piano', startDate: '2026-10-30', start: '15:00', end: '16:00',
   child: '__family__', recurrence: 'none', future: { keep: [1, { value: true }] }, ...extra });
-const member = extra => ({ id: 'invite-1', owner_id: 'owner-1', calendar_id: 'school', member_user_id: actor.id,
-  member_email: 'editor@example.com', role: 'editor', status: 'active', ...extra });
 const token = extra => ({ version: 1, userId: actor.id, ownerId: calendar.ownerId, calendarId: calendar.id, mirrored: false,
   changes: [{ id: 'event-1', before: activity(), after: null, index: 0, mirrorIndex: -1, mirrorBefore: null, mirrorAfter: null }], ...extra });
 const result = (extra = {}) => {
@@ -22,7 +20,7 @@ const ok = data => ({ data, error: null });
 const failure = code => error => error.code === code;
 const clone = value => JSON.parse(JSON.stringify(value));
 
-function fakeClient({ rpc = [], reads = [], users = [] } = {}) {
+function fakeClient({ rpc = [], users = [] } = {}) {
   const requests = [], auths = [];
   return { requests, auths,
     auth: { async getUser() {
@@ -35,14 +33,7 @@ function fakeClient({ rpc = [], reads = [], users = [] } = {}) {
       assert.ok(rpc.length, 'Unexpected RPC');
       const value = rpc.shift(); return typeof value === 'function' ? value(args) : value;
     },
-    from(table) {
-      const request = { table, filters: [] };
-      const query = { select(columns) { request.columns = columns; return query; },
-        eq(key, value) { request.filters.push(['eq', key, value]); return query; },
-        ilike(key, value) { request.filters.push(['ilike', key, value]); return query; },
-        async maybeSingle() { requests.push(request); assert.ok(reads.length, 'Unexpected table read'); return reads.shift(); } };
-      return query;
-    }
+    from(table) { assert.fail(`Shared calendars must not read table ${table}`); }
   };
 }
 
@@ -59,15 +50,13 @@ test('capability probe is read-only, captures actor identity and returns only th
   assert.equal(access.calendar.profile, undefined); assert.equal(access.calendar.data.settings, undefined);
 });
 
-test('missing checked RPC preserves safe selected reads but never enables editing', async () => {
-  const snapshot = { profile: { private: true }, calendars: [{ id: 'school', name: 'School' }, { id: 'private', name: 'Private' }],
-    calendarData: { school: { kids: [], activities: [activity()] }, private: { activities: [{ id: 'secret' }] } } };
-  const client = fakeClient({ rpc: [{ error: { code: 'PGRST202' } }], reads: [ok(member()), ok({ schedule: snapshot, updated_at: version })] });
-  const access = await backend.readSharedCalendar(client, actor, calendar);
-  assert.equal(access.canWrite, false); assert.equal(access.setupRequired, true); assert.equal(access.role, 'editor');
-  assert.deepEqual(access.calendar.data.activities, [activity()]); assert.equal(access.schedule, undefined);
-  assert.equal(client.requests.filter(request => request.rpc).length, 1);
-  assert.ok(client.requests[1].filters.some(item => item[1] === 'id' && item[2] === 'invite-1'));
+test('a missing or ambiguous checked RPC stops the read without a table fallback', async () => {
+  for (const code of ['PGRST202', 'PGRST203', '42883']) {
+    const client = fakeClient({ rpc: [{ error: { code } }] });
+    await assert.rejects(backend.readSharedCalendar(client, actor, calendar), failure('SETUP_REQUIRED'));
+    assert.equal(client.requests.length, 1);
+    assert.deepEqual(client.requests[0].args.changes, []);
+  }
 });
 
 test('missing deployment cannot fall back to a blind mutation or a table write', async () => {
@@ -201,14 +190,12 @@ test('unconfirmed or wrong-scope server results cannot be accepted as a write', 
   }
 });
 
-test('missing-RPC fallback rejects revoked, wrong-account or ambiguous legacy access', async () => {
-  for (const row of [member({ status: 'banned' }), member({ member_user_id: 'other' }), member({ member_email: 'other@example.com' })]) {
-    const client = fakeClient({ rpc: [{ error: { code: 'PGRST202' } }], reads: [ok(row)] });
-    await assert.rejects(backend.readSharedCalendar(client, actor, calendar), failure('FORBIDDEN'));
-    assert.equal(client.requests.length, 2);
+test('confirmed missing calendars and revoked memberships surface without returning any table data', async () => {
+  for (const [code, expected] of [['42501', 'FORBIDDEN'], ['P0002', 'NO_CALENDAR']]) {
+    const client = fakeClient({ rpc: [{ error: { code } }] });
+    await assert.rejects(backend.readSharedCalendar(client, actor, calendar), failure(expected));
+    assert.equal(client.requests.length, 1);
   }
-  const client = fakeClient({ rpc: [{ error: { code: 'PGRST202' } }], reads: [ok(member()), ok({ schedule: { activities: [activity()], profile: { secret: true } }, updated_at: version })] });
-  await assert.rejects(backend.readSharedCalendar(client, actor, calendar), failure('NO_CALENDAR'));
 });
 
 test('lost create response retries with the same ID and cannot create a duplicate', async () => {
