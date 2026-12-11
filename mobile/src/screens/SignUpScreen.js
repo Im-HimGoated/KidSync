@@ -1,8 +1,9 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useAppearance, useThemeStyles } from '../ui/AppearanceContext';
-import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, AppState, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ArrowLeft, ArrowRight, CircleAlert, Eye, EyeOff } from 'lucide-react-native';
 import signUp from '../lib/sign-up';
+import { watchConfirmation } from '../lib/confirmation-watch';
 import { privacyPolicyUrl } from '../lib/website-tools';
 
 export const signUpCopy = {
@@ -22,7 +23,8 @@ export const signUpCopy = {
     rateLimited: 'Too many attempts. Please wait a little and try again.', connectionFailed: 'Could not connect. Check your internet connection and try again.',
     authFailed: 'Could not create your account. Please try again.',
     checkEmail: 'Check your email', confirmationIntro: 'Open the confirmation link in your email, then come back to KidsSync.',
-    expoConfirmationIntro: 'Confirm your email, then tap Open Expo Go. If the project list appears, choose KidsSync and sign in.',
+    nativeConfirmationIntro: 'Confirm your email, then return to KidsSync. This screen will check your confirmation and open Calendar.',
+    expoConfirmationIntro: 'Confirm your email and tap Open Expo Go if prompted. If the project list appears, choose KidsSync. This screen will check your confirmation and open Calendar.',
     confirmSignIn: 'I’ve confirmed my email — sign in', signingIn: 'Signing in…', passwordSignIn: 'Sign in with a password',
     confirmationExisting: 'If you already have an account, use your existing password. Check spam if you’re waiting for a new account email.',
     changeEmail: 'Use a different email'
@@ -43,14 +45,15 @@ export const signUpCopy = {
     rateLimited: '尝试次数过多，请稍后重试。', connectionFailed: '无法连接，请检查网络后重试。',
     authFailed: '无法创建账户，请重试。',
     checkEmail: '请查收邮件', confirmationIntro: '打开邮件中的确认链接，然后回到 KidsSync。',
-    expoConfirmationIntro: '确认邮箱后，轻点“打开 Expo Go”。如果出现项目列表，请选择 KidsSync 并登录。',
+    nativeConfirmationIntro: '确认邮箱后回到 KidsSync。此页面将检查确认状态，然后打开日历。',
+    expoConfirmationIntro: '确认邮箱后，如有提示，请轻点“打开 Expo Go”。如果出现项目列表，请选择 KidsSync。此页面将检查确认状态，然后打开日历。',
     confirmSignIn: '已确认邮箱，登录应用', signingIn: '正在登录…', passwordSignIn: '手动输入密码登录',
     confirmationExisting: '如果已有账户，请使用原密码登录。若在等新账户的确认邮件，请检查垃圾邮件。',
     changeEmail: '使用其他邮箱'
   }
 };
 
-export default function SignUpScreen({ language, email, fromExpoGo, onEmailChange, onCreateAccount, onConfirmSignIn, onSignIn, onPreview, onBack, backLabel, hasPreferences, busy, error }) {
+export default function SignUpScreen({ language, email, fromExpoGo, onEmailChange, onCreateAccount, onConfirmSignIn, onDiscardPending, onSignIn, onPreview, onBack, backLabel, hasPreferences, busy, error }) {
   const t = signUpCopy[language] || signUpCopy.en;
   const [privacyFailed, setPrivacyFailed] = useState(false);
   const { colors } = useAppearance(), styles = useThemeStyles(createStyles);
@@ -58,9 +61,26 @@ export default function SignUpScreen({ language, email, fromExpoGo, onEmailChang
   const [password, setPassword] = useState(''), [confirmation, setConfirmation] = useState('');
   const [showPassword, setShowPassword] = useState(false), [showConfirmation, setShowConfirmation] = useState(false);
   const [touched, setTouched] = useState({}), [focused, setFocused] = useState(null);
-  const [pendingSignIn, setPendingSignIn] = useState(null);
-  const confirmationEmail = pendingSignIn?.email;
+  const [confirmationEmail, setConfirmationEmail] = useState('');
+  const pendingCheck = useRef(null);
+  const confirmSignIn = useRef(onConfirmSignIn);
+  confirmSignIn.current = onConfirmSignIn;
   const errors = signUp.validateSignUp(email, password, confirmation);
+
+  useEffect(() => {
+    let backgrounded = AppState.currentState === 'background';
+    const state = AppState.addEventListener('change', next => {
+      if (next === 'background') backgrounded = true;
+      if (next === 'active' && backgrounded) {
+        backgrounded = false;
+        pendingCheck.current?.resume();
+      }
+    });
+    const links = Platform.OS === 'web' ? null : Linking.addEventListener('url', event => {
+      if (event.url === 'com.kidssync.app://sign-in') pendingCheck.current?.resume();
+    });
+    return () => { state.remove(); links?.remove(); pendingCheck.current?.cancel(); pendingCheck.current = null; };
+  }, []);
 
   async function submit() {
     if (busy || submitting.current) return;
@@ -70,15 +90,19 @@ export default function SignUpScreen({ language, email, fromExpoGo, onEmailChang
     if (errors.confirmation) { confirmationRef.current?.focus(); return; }
     Keyboard.dismiss();
     submitting.current = true;
+    const check = watchConfirmation(() => AppState.currentState === 'active');
+    pendingCheck.current?.cancel();
+    pendingCheck.current = check;
     try {
       const result = await onCreateAccount(password, confirmation);
-      if (result?.status === 'confirmation') {
-        // Keep the entered password in this mounted screen only, so returning
-        // from email can sign in with the same credentials. Never persist it.
-        setPendingSignIn({ email: result.email, password }); setPassword(''); setConfirmation('');
+      if (result?.status === 'confirmation' && pendingCheck.current === check) {
+        // Only this mounted submission retains the password while waiting.
+        setConfirmationEmail(result.email); setPassword(''); setConfirmation('');
         setShowPassword(false); setShowConfirmation(false); setTouched({});
         scroll.current?.scrollTo({ y: 0, animated: false });
-      }
+        check.ready(automatic => confirmSignIn.current(result.email, password, automatic),
+          Platform.OS !== 'web' && result.automaticSignIn !== false);
+      } else check.cancel();
     } finally { submitting.current = false; }
   }
 
@@ -86,10 +110,16 @@ export default function SignUpScreen({ language, email, fromExpoGo, onEmailChang
     return touched[key] && errors[key] ? <Text accessibilityRole="alert" style={styles.fieldError}>{t[errors[key]]}</Text> : null;
   }
 
+  function discardPending() {
+    pendingCheck.current?.cancel();
+    if (confirmationEmail) onDiscardPending?.(confirmationEmail);
+    setConfirmationEmail('');
+  }
+
   return <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <ScrollView ref={scroll} style={styles.scroller} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.scroll}>
       <View style={styles.inner}>
-        <Pressable accessibilityRole="button" disabled={busy} onPress={onBack} style={styles.back}>
+        <Pressable accessibilityRole="button" disabled={busy} onPress={() => { discardPending(); onBack(); }} style={styles.back}>
           <ArrowLeft size={18} color={colors.primary} aria-hidden={true} /><Text style={styles.link}>{backLabel || (hasPreferences ? t.review : t.back)}</Text>
         </Pressable>
         <View style={styles.main}>
@@ -97,17 +127,17 @@ export default function SignUpScreen({ language, email, fromExpoGo, onEmailChang
           {hasPreferences && <Text style={styles.savedText}>{t.saved}</Text>}
           {confirmationEmail ? <View style={styles.confirmation} accessibilityLiveRegion="polite">
             <Text style={styles.emailValue}>{confirmationEmail}</Text>
-            <Text style={styles.secondary}>{fromExpoGo ? t.expoConfirmationIntro : t.confirmationIntro}</Text>
+            <Text style={styles.secondary}>{fromExpoGo ? t.expoConfirmationIntro : Platform.OS === 'web' ? t.confirmationIntro : t.nativeConfirmationIntro}</Text>
             {!!error && <View accessibilityRole="alert" style={styles.errorRow}><CircleAlert size={18} color={colors.error} aria-hidden={true} /><Text style={styles.error}>{error}</Text></View>}
             <Pressable accessibilityRole="button" disabled={busy} accessibilityState={{ disabled: busy, busy }}
-              onPress={() => onConfirmSignIn(confirmationEmail, pendingSignIn.password)}
+              onPress={() => pendingCheck.current?.manual()}
               style={({ pressed }) => [styles.primary, (pressed || busy) && styles.pressed]}>
               <Text style={styles.primaryText}>{busy ? t.signingIn : t.confirmSignIn}</Text>
               {busy ? <ActivityIndicator color={colors.onPrimary} /> : <ArrowRight size={20} color={colors.onPrimary} aria-hidden={true} />}
             </Pressable>
-            <Pressable accessibilityRole="button" disabled={busy} onPress={() => { onEmailChange(confirmationEmail); onSignIn(); }} style={styles.textButton}><Text style={styles.link}>{t.passwordSignIn}</Text></Pressable>
+            <Pressable accessibilityRole="button" disabled={busy} onPress={() => { pendingCheck.current?.cancel(); onEmailChange(confirmationEmail); onSignIn(); }} style={styles.textButton}><Text style={styles.link}>{t.passwordSignIn}</Text></Pressable>
             <Text style={styles.secondary}>{t.confirmationExisting}</Text>
-            <Pressable accessibilityRole="button" disabled={busy} style={styles.textButton} onPress={() => { setPendingSignIn(null); onEmailChange(email); }}><Text style={styles.link}>{t.changeEmail}</Text></Pressable>
+            <Pressable accessibilityRole="button" disabled={busy} style={styles.textButton} onPress={() => { discardPending(); onEmailChange(email); }}><Text style={styles.link}>{t.changeEmail}</Text></Pressable>
           </View> : <View style={styles.form}>
             <View style={styles.field}>
               <Text style={styles.label}>{t.email}</Text>

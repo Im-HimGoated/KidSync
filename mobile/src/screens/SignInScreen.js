@@ -17,6 +17,7 @@ const signInPhotos = [
 export const signInCopy = {
   en: {
     heading: 'Sign in', more: 'More options',
+    finishSignup: 'After confirming your email, enter the password you just created to open your calendar.',
     photo: 'Family planning, school days, and time together',
     showPhoto: 'Show photo', pausePhotos: 'Pause photos', resumePhotos: 'Resume photos',
     email: 'Email address', password: 'Password', signIn: 'Sign in', signingIn: 'Signing in…',
@@ -34,6 +35,7 @@ export const signInCopy = {
   },
   zh: {
     heading: '登录', more: '更多选项',
+    finishSignup: '确认邮箱后，输入刚设置的密码即可打开日历。',
     photo: '家庭计划、校园生活与相聚时光',
     showPhoto: '显示照片', pausePhotos: '暂停切换照片', resumePhotos: '继续切换照片',
     email: '\u90ae\u7bb1\u5730\u5740', password: '\u5bc6\u7801', signIn: '\u767b\u5f55', signingIn: '\u6b63\u5728\u767b\u5f55\u2026',
@@ -51,7 +53,7 @@ export const signInCopy = {
 };
 
 export default function SignInScreen({
-  language, email, password, onEmailChange, onPasswordChange, onSignIn,
+  language, email, password, onEmailChange, onPasswordChange, onSignIn, finishingSignup,
   onBack, backLabel, onGetStarted, onCreateAccount, onOpenWebsite, onRecover, busy, error
 }) {
   const t = signInCopy[language] || signInCopy.en;
@@ -162,6 +164,7 @@ export default function SignInScreen({
           </Pressable>}
           <Text accessibilityRole="header" style={styles.heading}>{recoveryOpen ? t.resetHeading : t.heading}</Text>
           {recoveryOpen && <Text style={styles.secondary}>{t.resetHelp}</Text>}
+          {!recoveryOpen && finishingSignup && <Text style={styles.secondary}>{t.finishSignup}</Text>}
           <View style={styles.field}>
             <Text style={styles.label}>{t.email}</Text>
             <View style={[styles.inputRow, focused === 'email' && styles.focused, emailError && styles.invalid]}>

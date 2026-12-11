@@ -212,10 +212,12 @@ API reference: [Expo Notifications](https://docs.expo.dev/versions/latest/sdk/no
 
 Native email/password signup and sign-in reuse the website's Auth accounts.
 Signup validates email, matching passwords and the website's eight-character
-minimum; server password policy remains authoritative. If confirmation is
-required, passwords are cleared and Check your email explains how to open the
-HTTPS confirmation link and return to the app to sign in. Native email/OAuth
-callbacks are not configured. Password recovery uses the existing web flow.
+minimum. Supabase enforces its password policy and confirms the email through
+the HTTPS link. During signup the open app keeps the submitted password in
+memory and signs in when the user returns after confirmation. A matching
+signup opens Calendar. If iOS restarts the app during verification, KidsSync
+prefills the signup address for up to one hour and asks for the password.
+Password recovery uses the existing web flow.
 
 `src/lib/supabase.js` imports `shared/backend/config.js`; never ship a secret or
 service-role key. Supabase sessions persist using AsyncStorage and processLock.

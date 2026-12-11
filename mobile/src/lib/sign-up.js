@@ -22,7 +22,11 @@ async function createAccount(client, email, password, confirmation, fromExpoGo =
   if (!data?.user) throw new Error('Account creation did not complete');
   // No session means verification is still required, including privacy-preserving
   // responses for an existing email. Never claim that the user is signed in.
-  return { status: data.session ? 'signedIn' : 'confirmation', email: email.trim() };
+  const result = { status: data.session ? 'signedIn' : 'confirmation', email: email.trim() };
+  if (!data.session && Array.isArray(data.user.identities) && !data.user.identities.length) {
+    result.automaticSignIn = false;
+  }
+  return result;
 }
 
 function signUpErrorKey(error) {

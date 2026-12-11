@@ -22,7 +22,18 @@ const storage = { getItem: async key => values.get(key) ?? null, setItem: async 
   getAllKeys: async () => [...values.keys()], multiRemove: async keys => { for (const key of keys) values.delete(key); } };
 let host, authListener, currentSession, preview, trialStore, lastImport, websiteFails = false;
 let sharedRead, lastOpenedUrl;
-let initialAuthUrl, onAuthUrl;
+let initialAuthUrl;
+const nativeUrlHandlers = new Set(), nativeStateHandlers = new Set();
+function onAuthUrl(event) { for (const handler of nativeUrlHandlers) handler(event); }
+const appState = {
+  currentState: 'active',
+  addEventListener(event, handler) {
+    assert.equal(event, 'change');
+    nativeStateHandlers.add(handler);
+    return { remove() { nativeStateHandlers.delete(handler); } };
+  },
+  change(next) { this.currentState = next; for (const handler of nativeStateHandlers) handler(next); },
+};
 let deletionReply, cancelledReminderUsers = [];
 let previousHost;
 const appearance = { colors: {}, settings: {} };
@@ -63,11 +74,11 @@ Module._load = function (request, parent) {
   if (request === 'react') return hooks;
   if (request === 'expo') return expoEnvironment;
   if (request === 'react-native') return { ActivityIndicator: 'Spinner', View: 'View', Text: 'Text', Pressable: 'Pressable', Image: 'Image', ScrollView: 'ScrollView',
-    StyleSheet: { create: value => value }, AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
+    StyleSheet: { create: value => value }, AppState: appState,
     KeyboardAvoidingView: 'KeyboardAvoidingView', TextInput: 'TextInput', Keyboard: { dismiss() {} },
     Linking: { openURL: async url => { lastOpenedUrl = url; if (websiteFails) throw Error('unavailable'); },
       getInitialURL: async () => initialAuthUrl,
-      addEventListener: (event, handler) => { assert.equal(event, 'url'); onAuthUrl = handler; return { remove() { onAuthUrl = null; } }; } },
+      addEventListener: (event, handler) => { assert.equal(event, 'url'); nativeUrlHandlers.add(handler); return { remove() { nativeUrlHandlers.delete(handler); } }; } },
     Platform: { OS: 'ios', select: value => value.ios || value.default } };
   if (request === 'react-native-safe-area-context') return { SafeAreaView: 'SafeAreaView', SafeAreaProvider: 'SafeAreaProvider' };
   if (request === '@react-native-async-storage/async-storage') return storage;
@@ -131,6 +142,7 @@ function find(element, type, predicate = () => true) {
 }
 async function mount(session = null, seed = () => {}, initialUrl = null) {
   for (const cell of previousHost?.cells || []) cell?.cleanup?.();
+  appState.currentState = 'active';
   values.clear(); currentSession = session; preview = null; lastImport = null; websiteFails = false; initialAuthUrl = initialUrl;
   deletionReply = null; cancelledReminderUsers = []; seed(values);
   Object.assign(ownerSync, { loaded: true, row: { schedule: {} }, status: 'SUBSCRIBED' });
@@ -294,17 +306,21 @@ test('the confirmation return link opens native sign-in on cold launch and prese
 });
 
 for (const fromExpoGo of [false, true]) test(`returning from email lets the same ${fromExpoGo ? 'Expo Go' : 'standalone'} signup sign in with its exact in-memory credentials`, async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   t.mock.method(expoEnvironment, 'isRunningInExpoGo', () => fromExpoGo);
   const signupRequests = t.mock.method(client.auth, 'signUp');
   const app = await mount();
   await app.screen('WelcomeScreen').onSignIn(); await app.screen('SignInScreen').onCreateAccount();
   const signup = compileScreen('src/screens/SignUpScreen.js').default;
-  const state = { cells: [], cursor: 0 };
+  const state = { cells: [], cursor: 0, effects: [] };
+  t.after(() => { for (const cell of state.cells) cell?.cleanup?.(); });
   const renderSignup = () => {
     const props = app.screen('SignUpScreen');
     assert.ok(props);
     host = state; state.cursor = 0;
-    return signup(props);
+    const tree = signup(props);
+    for (const effect of state.effects.splice(0)) effect();
+    return tree;
   };
   const field = label => find(renderSignup(), 'TextInput', el => el.props.accessibilityLabel === label);
   const button = label => find(renderSignup(), 'Pressable', el => find(el, 'Text')?.props.children === label);
@@ -328,18 +344,67 @@ for (const fromExpoGo of [false, true]) test(`returning from email lets the same
     authListener('SIGNED_IN', currentSession);
     return { data: { session: currentSession, user: currentSession.user } };
   });
-  // Selecting KidsSync again in Expo Go need not deliver a custom sign-in URL.
-  if (!fromExpoGo) onAuthUrl({ url: 'com.kidssync.app://sign-in' });
+  // An initial active event, or a link carrying unrelated data, does nothing.
+  appState.change('active'); onAuthUrl({ url: 'com.kidssync.app://sign-in#unrelated' });
   await app.settle(); assert.equal(calls, 0);
   await button('I’ve confirmed my email — sign in').props.onPress(); await app.settle();
   assert.ok(find(renderSignup(), 'Text', el => el.props.children === 'Confirm your email address before signing in.'));
   assert.ok(button('Sign in with a password'));
-  await button('I’ve confirmed my email — sign in').props.onPress(); await app.settle();
-  assert.ok(app.screen('HomeScreen')); assert.equal(calls, 2);
-  find(app.render(), BottomNavigation).props.onChange('calendar');
+  t.mock.timers.tick(3000);
+  appState.change('background'); appState.change('inactive'); appState.change('active');
+  if (!fromExpoGo) onAuthUrl({ url: 'com.kidssync.app://sign-in' });
+  await app.settle();
+  assert.equal(calls, 2);
+  assert.equal(find(app.render(), BottomNavigation).props.active, 'calendar');
   assert.ok(app.screen('CalendarScreen'));
   assert.ok(!JSON.stringify([...values.values()]).includes(password));
 });
+test('a restarted app prefills the pending signup and opens Calendar only after its password is accepted', async t => {
+  const email = 'parent+restart@example.test';
+  const first = await mount();
+  await first.screen('WelcomeScreen').onSignIn();
+  await first.screen('SignInScreen').onCreateAccount();
+  first.screen('SignUpScreen').onEmailChange(email);
+  await first.screen('SignUpScreen').onCreateAccount('signup-pass-1', 'signup-pass-1');
+  const snapshot = new Map(values);
+  assert.ok(!JSON.stringify([...snapshot.values()]).includes('signup-pass-1'));
+  const signIn = t.mock.method(client.auth, 'signInWithPassword', async credentials => {
+    assert.equal(credentials.email, email);
+    if (credentials.password !== 'signup-pass-1') return { error: { code: 'invalid_credentials' } };
+    currentSession = { user: { id: 'restored-signup', email } };
+    authListener('SIGNED_IN', currentSession);
+    return { data: { session: currentSession, user: currentSession.user } };
+  });
+  const app = await mount(null, map => snapshot.forEach((value, key) => map.set(key, value)));
+  assert.equal(app.screen('SignInScreen').email, email);
+  assert.equal(app.screen('SignInScreen').password, '');
+  assert.equal(app.screen('SignInScreen').finishingSignup, true);
+  assert.equal(signIn.mock.calls.length, 0);
+  app.screen('SignInScreen').onPasswordChange('wrong-attempt');
+  assert.equal(await app.screen('SignInScreen').onSignIn(), 'invalidCredentials'); await app.settle();
+  assert.equal(app.screen('SignInScreen').email, email);
+  assert.equal(app.screen('CalendarScreen'), undefined);
+  app.screen('SignInScreen').onPasswordChange('signup-pass-1');
+  await app.screen('SignInScreen').onSignIn(); await app.settle();
+  assert.equal(find(app.render(), BottomNavigation).props.active, 'calendar');
+  const saved = require('../mobile/src/lib/pending-signup').createPendingSignupStore(storage);
+  assert.equal(await saved.read(), null);
+});
+
+test('a pending signup hint gives way to another current account and can be dismissed on restart', async () => {
+  const hints = require('../mobile/src/lib/pending-signup').createPendingSignupStore(storage);
+  await hints.remember('old@example.test');
+  const snapshot = new Map(values);
+  const restore = map => snapshot.forEach((value, key) => map.set(key, value));
+  const current = await mount({ user: { id: 'current-user', email: 'current@example.test' } }, restore);
+  assert.equal(find(current.render(), BottomNavigation).props.active, 'home');
+  assert.equal(await hints.read(), null);
+  const signedOut = await mount(null, restore);
+  signedOut.screen('SignInScreen').onBack(); await signedOut.settle();
+  assert.ok(signedOut.screen('WelcomeScreen'));
+  assert.equal(await hints.read(), null);
+});
+
 test('Home sends scoped create, add, and detail requests to Calendar', async () => {
   const app = await mount({ user: { id: 'account-a', email: 'test@example.com' } });
   Object.assign(ownerSync, { row: null, status: 'CONNECTING' });
