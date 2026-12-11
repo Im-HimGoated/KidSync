@@ -21,8 +21,9 @@ export const signUpCopy = {
     signupDisabled: 'Account creation is currently unavailable. Please try again later.',
     rateLimited: 'Too many attempts. Please wait a little and try again.', connectionFailed: 'Could not connect. Check your internet connection and try again.',
     authFailed: 'Could not create your account. Please try again.',
-    checkEmail: 'Check your email', confirmationIntro: 'Check your inbox for a confirmation link. Open it, then return to this app and sign in.',
-    confirmationExisting: 'If the email doesn’t arrive, check spam. Already registered? Sign in below or use Forgot password.',
+    checkEmail: 'Check your email', confirmationIntro: 'Open the confirmation link in your email, then come back to KidsSync.',
+    confirmSignIn: 'I’ve confirmed my email — sign in', signingIn: 'Signing in…', passwordSignIn: 'Sign in with a password',
+    confirmationExisting: 'If you already have an account, use your existing password. Check spam if you’re waiting for a new account email.',
     changeEmail: 'Use a different email'
   },
   zh: {
@@ -40,20 +41,23 @@ export const signUpCopy = {
     signupDisabled: '暂时无法创建账户，请稍后重试。',
     rateLimited: '尝试次数过多，请稍后重试。', connectionFailed: '无法连接，请检查网络后重试。',
     authFailed: '无法创建账户，请重试。',
-    checkEmail: '请查收邮件', confirmationIntro: '请在收件箱中找到确认链接。打开链接后，返回此应用并登录。',
-    confirmationExisting: '如果未收到邮件，请检查垃圾邮件。已注册？可在下方登录或选择忘记密码。',
+    checkEmail: '请查收邮件', confirmationIntro: '打开邮件中的确认链接，然后回到 KidsSync。',
+    confirmSignIn: '已确认邮箱，登录应用', signingIn: '正在登录…', passwordSignIn: '手动输入密码登录',
+    confirmationExisting: '如果已有账户，请使用原密码登录。若在等新账户的确认邮件，请检查垃圾邮件。',
     changeEmail: '使用其他邮箱'
   }
 };
 
-export default function SignUpScreen({ language, email, onEmailChange, onCreateAccount, onSignIn, onPreview, onBack, backLabel, hasPreferences, busy, error }) {
+export default function SignUpScreen({ language, email, onEmailChange, onCreateAccount, onConfirmSignIn, onSignIn, onPreview, onBack, backLabel, hasPreferences, busy, error }) {
   const t = signUpCopy[language] || signUpCopy.en;
   const [privacyFailed, setPrivacyFailed] = useState(false);
   const { colors } = useAppearance(), styles = useThemeStyles(createStyles);
   const emailRef = useRef(null), passwordRef = useRef(null), confirmationRef = useRef(null), scroll = useRef(null), submitting = useRef(false);
   const [password, setPassword] = useState(''), [confirmation, setConfirmation] = useState('');
   const [showPassword, setShowPassword] = useState(false), [showConfirmation, setShowConfirmation] = useState(false);
-  const [touched, setTouched] = useState({}), [focused, setFocused] = useState(null), [confirmationEmail, setConfirmationEmail] = useState(null);
+  const [touched, setTouched] = useState({}), [focused, setFocused] = useState(null);
+  const [pendingSignIn, setPendingSignIn] = useState(null);
+  const confirmationEmail = pendingSignIn?.email;
   const errors = signUp.validateSignUp(email, password, confirmation);
 
   async function submit() {
@@ -67,7 +71,9 @@ export default function SignUpScreen({ language, email, onEmailChange, onCreateA
     try {
       const result = await onCreateAccount(password, confirmation);
       if (result?.status === 'confirmation') {
-        setConfirmationEmail(result.email); setPassword(''); setConfirmation('');
+        // Keep the entered password in this mounted screen only, so returning
+        // from email can sign in with the same credentials. Never persist it.
+        setPendingSignIn({ email: result.email, password }); setPassword(''); setConfirmation('');
         setShowPassword(false); setShowConfirmation(false); setTouched({});
         scroll.current?.scrollTo({ y: 0, animated: false });
       }
@@ -90,8 +96,16 @@ export default function SignUpScreen({ language, email, onEmailChange, onCreateA
           {confirmationEmail ? <View style={styles.confirmation} accessibilityLiveRegion="polite">
             <Text style={styles.emailValue}>{confirmationEmail}</Text>
             <Text style={styles.secondary}>{t.confirmationIntro}</Text>
+            {!!error && <View accessibilityRole="alert" style={styles.errorRow}><CircleAlert size={18} color={colors.error} aria-hidden={true} /><Text style={styles.error}>{error}</Text></View>}
+            <Pressable accessibilityRole="button" disabled={busy} accessibilityState={{ disabled: busy, busy }}
+              onPress={() => onConfirmSignIn(confirmationEmail, pendingSignIn.password)}
+              style={({ pressed }) => [styles.primary, (pressed || busy) && styles.pressed]}>
+              <Text style={styles.primaryText}>{busy ? t.signingIn : t.confirmSignIn}</Text>
+              {busy ? <ActivityIndicator color={colors.onPrimary} /> : <ArrowRight size={20} color={colors.onPrimary} aria-hidden={true} />}
+            </Pressable>
+            <Pressable accessibilityRole="button" disabled={busy} onPress={() => { onEmailChange(confirmationEmail); onSignIn(); }} style={styles.textButton}><Text style={styles.link}>{t.passwordSignIn}</Text></Pressable>
             <Text style={styles.secondary}>{t.confirmationExisting}</Text>
-            <Pressable accessibilityRole="button" style={styles.textButton} onPress={() => { setConfirmationEmail(null); onEmailChange(email); }}><Text style={styles.link}>{t.changeEmail}</Text></Pressable>
+            <Pressable accessibilityRole="button" disabled={busy} style={styles.textButton} onPress={() => { setPendingSignIn(null); onEmailChange(email); }}><Text style={styles.link}>{t.changeEmail}</Text></Pressable>
           </View> : <View style={styles.form}>
             <View style={styles.field}>
               <Text style={styles.label}>{t.email}</Text>
@@ -131,9 +145,9 @@ export default function SignUpScreen({ language, email, onEmailChange, onCreateA
             {!!onPreview && <Pressable accessibilityRole="button" accessibilityLabel={t.preview} accessibilityHint={t.previewHint} disabled={busy} onPress={onPreview} style={styles.preview}><Text style={styles.link}>{t.preview}</Text><Text style={styles.note}>{t.previewHint}</Text></Pressable>}
           </View>}
         </View>
-        <View style={styles.returning}>
+        {!confirmationEmail && <View style={styles.returning}>
           <Text style={styles.secondary}>{t.returning}</Text><Pressable accessibilityRole="button" disabled={busy} onPress={onSignIn} style={styles.textButton}><Text style={styles.signIn}>{t.signIn}</Text></Pressable>
-        </View>
+        </View>}
         <Pressable accessibilityRole="link" disabled={busy} style={[styles.textButton, { alignSelf: 'center' }]}
           onPress={async () => {
             setPrivacyFailed(false);

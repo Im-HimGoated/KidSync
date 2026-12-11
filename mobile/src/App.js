@@ -118,6 +118,7 @@ function Workspace() {
   const [sharedSource, setSharedSource] = useState(null);
   const [sharedAccess, setSharedAccess] = useState(null);
   const [entryScreen, setEntryScreen] = useState('welcome');
+  const [signInLinkRequested, setSignInLinkRequested] = useState(false);
   const [signInFromSignUp, setSignInFromSignUp] = useState(false);
   const [workspaceView, setWorkspaceView] = useState('home');
   const [familyPendingCount, setFamilyPendingCount] = useState(0);
@@ -436,12 +437,41 @@ function Workspace() {
     setError(''); setEntryScreen('onboarding');
   }
 
-  async function beginSignIn(fromSignUp = false) {
-    try { setPendingSetup(await preferenceStore.readPending()); }
-    catch { setPendingSetup(null); }
+  async function beginSignIn(fromSignUp = false, isCurrent = () => true) {
+    const pending = await preferenceStore.readPending().catch(() => null);
+    if (!isCurrent()) return;
+    setPendingSetup(pending);
     setSignInFromSignUp(fromSignUp === true);
     setPassword(''); setError(''); setEntryScreen('signin');
   }
+
+  // The website's return button only opens the app. The account session is
+  // established here by password sign-in, never by trusting a URL parameter.
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    let active = true;
+    const open = url => {
+      if (active && url === 'com.kidssync.app://sign-in') setSignInLinkRequested(true);
+    };
+    const subscription = Linking.addEventListener('url', event => open(event.url));
+    Linking.getInitialURL().then(open).catch(() => {});
+    return () => { active = false; subscription.remove(); };
+  }, []);
+
+  useEffect(() => {
+    if (!signInLinkRequested || booting || deletionRecovery) return;
+    // A warm signup already has its confirmation action and an in-memory
+    // credential. Other open screens and signed-in accounts keep their place.
+    if (session || deletionReceipt || entryScreen !== 'welcome') {
+      setSignInLinkRequested(false);
+      return;
+    }
+    let active = true;
+    void beginSignIn(false, () => active).finally(() => {
+      if (active) setSignInLinkRequested(false);
+    });
+    return () => { active = false; };
+  }, [signInLinkRequested, booting, deletionRecovery, session, deletionReceipt, entryScreen]);
 
   async function beginCreateAccount() {
     try { setPendingSetup(await preferenceStore.readPending()); }
@@ -500,12 +530,12 @@ function Workspace() {
     };
   }, [session?.user.id]);
 
-  async function signIn() {
+  async function signIn(accountEmail = email, accountPassword = password) {
     if (authRequest.current) return;
     authRequest.current = true;
     setBusy(true); setError('');
     try {
-      await signInHelpers.authenticate(supabase, email, password);
+      await signInHelpers.authenticate(supabase, accountEmail, accountPassword);
       setPassword('');
     } catch (authError) { setError(signInCopy[language][signInHelpers.signInErrorKey(authError)]); }
     finally { authRequest.current = false; setBusy(false); }
@@ -704,7 +734,7 @@ function Workspace() {
       <OnboardingScreen language={language} initialDraft={onboardingInitial} onDraftChange={saveSetupDraft} onComplete={completeSetup} returnToCalendar={trialSetupReturn || accountSetup}
         onBack={() => { setEntryScreen(trialSetupReturn ? 'personalize' : 'welcome'); setTrialSetupReturn(false); setAccountSetup(false); }} /> : !session && entryScreen === 'signup' ?
       <SignUpScreen language={language} email={email} hasPreferences={!!pendingSetup} busy={busy} error={error || (trial.error ? trialCopy[language][trial.error] || trialCopy[language].saveFailed : '')} backLabel={trialAuthIntent ? t.trialBack : undefined}
-        onEmailChange={value => { setEmail(value); setError(''); }} onCreateAccount={createAccount}
+        onEmailChange={value => { setEmail(value); setError(''); }} onCreateAccount={createAccount} onConfirmSignIn={signIn}
         onSignIn={() => beginSignIn(true)} onPreview={() => beginTrial({ returnTo: 'signup' })} onBack={trialAuthIntent ? () => setEntryScreen('personalize') : pendingSetup ? beginSetup : beginSignIn} /> : !session ?
       <SignInScreen language={language} email={email} password={password} busy={busy} error={error}
         backLabel={trialAuthIntent ? t.trialBack : signInFromSignUp ? signInCopy[language].backToCreate : undefined}

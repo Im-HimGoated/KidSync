@@ -7000,6 +7000,8 @@
     .welcome-back-item-time { white-space: nowrap; text-align: right; }
     .welcome-back-empty { padding: 26px 16px; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); text-align: center; }
     .welcome-back-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+    #iphoneSignupDialog .welcome-back-actions { display: grid; grid-template-columns: 1fr; }
+    #iphoneSignupDialog .primary-btn { display: grid; place-items: center; min-height: 44px; text-decoration: none; }
     .weekly-summary-dialog { width: min(760px, calc(100% - 24px)); }
     .weekly-summary-body { padding: 20px 22px 24px; }
     .weekly-summary-range { margin: 0 0 16px; color: var(--muted); font-size: 14px; font-weight: 750; }
@@ -11615,6 +11617,17 @@
     </div>
   </dialog>
 
+  <dialog id="iphoneSignupDialog" aria-labelledby="iphoneSignupTitle" aria-describedby="iphoneSignupBody">
+    <div class="modal-header"><h2 id="iphoneSignupTitle" data-i18n="auth.iphoneConfirmed">Email confirmed</h2></div>
+    <form method="dialog" class="welcome-back-body">
+      <p id="iphoneSignupBody" class="welcome-back-intro" data-i18n="auth.iphoneReturnHelp">Open KidsSync on your iPhone and sign in with the email and password you used to create your account. You can also open the app from your Home Screen.</p>
+      <div class="welcome-back-actions">
+        <a class="primary-btn" href="com.kidssync.app://sign-in" data-i18n="auth.iphoneOpen">Open KidsSync</a>
+        <button class="ghost-btn" type="submit" data-i18n="auth.iphoneStay">Continue on the website</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog class="insights-dialog" id="welcomeBackDialog">
     <div class="modal-header">
       <h2 data-i18n="welcomeBack.title">Welcome back</h2>
@@ -12039,6 +12052,10 @@
         "auth.forgotPassword": "Forgot password?",
         "auth.resetTitle": "Reset your password",
         "auth.resetPrompt": "Enter your account email and we will send a secure reset link.",
+        "auth.iphoneConfirmed": "Email confirmed",
+        "auth.iphoneReturnHelp": "Open KidsSync on your iPhone and sign in with the email and password you used to create your account. You can also open the app from your Home Screen.",
+        "auth.iphoneOpen": "Open KidsSync",
+        "auth.iphoneStay": "Continue on the website",
         "auth.resetHelp": "We will email you a secure password-reset link.",
         "auth.sendReset": "Send Reset Link",
         "auth.sendingReset": "Sending reset link...",
@@ -13225,6 +13242,10 @@
         "auth.forgotPassword": "忘记密码？",
         "auth.resetTitle": "重置密码",
         "auth.resetPrompt": "输入账户电子邮箱，我们会发送安全的重置链接。",
+        "auth.iphoneConfirmed": "邮箱已验证",
+        "auth.iphoneReturnHelp": "打开 iPhone 上的 KidsSync，用注册时的邮箱和密码登录。你也可以从主屏幕打开应用。",
+        "auth.iphoneOpen": "打开 KidsSync",
+        "auth.iphoneStay": "继续使用网页版",
         "auth.resetHelp": "我们会通过电子邮件发送安全的密码重置链接。",
         "auth.sendReset": "发送重置链接",
         "auth.sendingReset": "正在发送重置链接...",
@@ -14122,6 +14143,9 @@
     const inviteTokenParam = new URLSearchParams(location.search).get("invite") || "";
     let passwordRecoveryMode = new URLSearchParams(location.search).get("recovery") === "1";
     let pendingInviteToken = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(inviteTokenParam) ? inviteTokenParam : "";
+    // The SDK clears the fragment when it accepts a confirmation. Match that
+    // session in memory so an unrelated, previously signed-in user never gets this prompt.
+    let iphoneSignupToken = readIPhoneSignupToken(location, navigator.userAgent);
     const cloudConfig = globalThis.KIDSSYNC_SUPABASE || {};
     const monitoringConfig = globalThis.KIDSSYNC_MONITORING || {};
     const cloudConfigured = Boolean(
@@ -16467,6 +16491,31 @@
       }
     }
 
+    function readIPhoneSignupToken(location, userAgent) {
+      if (!/iPhone|iPod/i.test(userAgent) || location.search) return null;
+      const params = new URLSearchParams((location.hash || "").slice(1));
+      if (params.get("type") !== "signup" || params.has("error") || params.has("error_code") || !params.get("refresh_token")) return null;
+      return params.get("access_token") || null;
+    }
+
+    function handleIPhoneSignupReturn(session, reloading) {
+      const history = window.history;
+      const remembered = history?.state?.kidsSyncSignupReturn;
+      const fresh = Boolean(iphoneSignupToken && iphoneSignupToken === session?.access_token);
+      iphoneSignupToken = null;
+      if (!fresh && !remembered) return;
+
+      const state = { ...history.state };
+      delete state.kidsSyncSignupReturn;
+      const sameReturn = remembered === session?.user?.id && !location.search && !location.hash;
+      const show = session?.user?.email_confirmed_at && (fresh || sameReturn);
+      // The calendar reloads once to switch accounts. Only the confirmed
+      // user's ID travels across that reload, never their token or password.
+      if (show && reloading) state.kidsSyncSignupReturn = session.user.id;
+      if (remembered || (show && reloading)) history.replaceState(state, "");
+      if (show && !reloading) document.getElementById("iphoneSignupDialog").showModal();
+    }
+
     async function initializeCloudSync() {
       updateCloudAvailability();
       renderCloudSettings();
@@ -16481,6 +16530,7 @@
         if (error) throw error;
         const session = data.session;
         if (!session) {
+          handleIPhoneSignupReturn(null, false);
           if (activeAccount?.provider === "supabase") {
             localStorage.removeItem(AUTH_ACTIVE_KEY);
             location.reload();
@@ -16491,6 +16541,7 @@
         }
 
         if (passwordRecoveryMode) {
+          handleIPhoneSignupReturn(null, false);
           cloudSession = session;
           showAuthScreen("update");
           return;
@@ -16500,10 +16551,12 @@
         const shouldClaimGuest = pendingClaimEmail && pendingClaimEmail === normalizeEmail(session.user.email || "");
         if (!activeAccount || activeAccount.id !== session.user.id || activeAccount.provider !== "supabase") {
           activateCloudAccount(session.user, { claimGuest: Boolean(shouldClaimGuest) });
+          handleIPhoneSignupReturn(session, true);
           location.reload();
           return;
         }
 
+        handleIPhoneSignupReturn(session, false);
         activeAccount = cacheCloudAccount(session.user, activeAccount.familyName);
         if (shouldClaimGuest) {
           migrateGuestDataToAccount(activeAccount);

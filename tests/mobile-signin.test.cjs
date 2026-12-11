@@ -73,7 +73,7 @@ test('sign-in uses bundled family imagery and keeps existing auth/sync ownership
   assert.ok(fs.existsSync(path.resolve(root, 'mobile/src/screens', imagePath)));
   assert.match(screen, /heroImage: \{ width: '100%', height: '100%' \}/);
   assert.match(app, /<SignInScreen language=\{language\}/);
-  assert.match(app, /signInHelpers.authenticate\(supabase, email, password\)/);
+  assert.match(app, /signInHelpers.authenticate\(supabase, accountEmail, accountPassword\)/);
   assert.match(app, /signInHelpers.requestPasswordReset\(supabase, email\)/);
   assert.equal((app.match(/if \(authRequest.current\)/g) || []).length, 3);
   assert.doesNotMatch(screen, /createClient|\.signInWithPassword\(|\.resetPasswordForEmail\(/);

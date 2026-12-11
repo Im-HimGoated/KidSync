@@ -22,6 +22,7 @@ const storage = { getItem: async key => values.get(key) ?? null, setItem: async 
   getAllKeys: async () => [...values.keys()], multiRemove: async keys => { for (const key of keys) values.delete(key); } };
 let host, authListener, currentSession, preview, trialStore, lastImport, websiteFails = false;
 let sharedRead, lastOpenedUrl;
+let initialAuthUrl, onAuthUrl;
 let deletionReply, cancelledReminderUsers = [];
 let previousHost;
 const appearance = { colors: {}, settings: {} };
@@ -51,6 +52,7 @@ const client = { auth: {
   onAuthStateChange(fn) { authListener = fn; return { data: { subscription: { unsubscribe() {} } } }; },
   getSession: async () => ({ data: { session: currentSession } }), startAutoRefresh() {}, stopAutoRefresh() {},
   getUser: async () => ({ data: { user: currentSession?.user } }),
+  async signUp() { return { data: { user: { id: 'account-a' }, session: null } }; },
   async signInWithPassword() { currentSession = { user: { id: 'account-a', email: 'test@example.com' } }; authListener('SIGNED_IN', currentSession); return { data: { session: currentSession } }; },
   async signOut() { currentSession = null; authListener('SIGNED_OUT', null); return {}; }
 }, functions: { invoke: async (_name, options) => options.method === 'GET'
@@ -60,11 +62,15 @@ Module._load = function (request, parent) {
   if (request === 'react') return hooks;
   if (request === 'react-native') return { ActivityIndicator: 'Spinner', View: 'View', Text: 'Text', Pressable: 'Pressable', Image: 'Image', ScrollView: 'ScrollView',
     StyleSheet: { create: value => value }, AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
-    Linking: { openURL: async url => { lastOpenedUrl = url; if (websiteFails) throw Error('unavailable'); } }, Platform: { OS: 'ios', select: value => value.ios || value.default } };
+    KeyboardAvoidingView: 'KeyboardAvoidingView', TextInput: 'TextInput', Keyboard: { dismiss() {} },
+    Linking: { openURL: async url => { lastOpenedUrl = url; if (websiteFails) throw Error('unavailable'); },
+      getInitialURL: async () => initialAuthUrl,
+      addEventListener: (event, handler) => { assert.equal(event, 'url'); onAuthUrl = handler; return { remove() { onAuthUrl = null; } }; } },
+    Platform: { OS: 'ios', select: value => value.ios || value.default } };
   if (request === 'react-native-safe-area-context') return { SafeAreaView: 'SafeAreaView', SafeAreaProvider: 'SafeAreaProvider' };
   if (request === '@react-native-async-storage/async-storage') return storage;
   if (request === 'lucide-react-native') return new Proxy({}, { get: (_object, key) => key === '__esModule' ? false : String(key) });
-  if (request === '../ui/AppearanceContext' && parent?.filename === path.join(mobile, 'src/screens/OnboardingScreen.js')) {
+  if (request === '../ui/AppearanceContext' && ['OnboardingScreen.js', 'SignUpScreen.js'].some(name => parent?.filename === path.join(mobile, 'src/screens', name))) {
     return { useAppearance: () => appearance, useThemeStyles: createStyles => createStyles(appearance.colors) };
   }
   if (parent?.filename === path.join(mobile, 'src/ui/AccountSettings.js')) {
@@ -98,7 +104,7 @@ Module._load = function (request, parent) {
       './screens/PersonalizeCalendarScreen': 'PersonalizeCalendarScreen', './screens/HomeScreen': 'HomeScreen',
       './screens/FamilyScreen': 'FamilyScreen', './calendar/CalendarScreen': 'CalendarScreen', './ui/AccountSettings': 'AccountSettings', './ui/SyncStatus': 'SyncStatus',
       './ui/PreviewDraftReview': 'PreviewDraftReview', './ui/WeeklyBrief': 'WeeklyBrief' };
-    if (names[request]) return { __esModule: true, default: names[request], AccountDeletionReceipt: 'AccountDeletionReceipt', signInCopy: { en: { backToCreate: 'Back to create account' } }, signUpCopy: { en: {} }, trialCopy: { en: {} } };
+    if (names[request]) return { __esModule: true, default: names[request], AccountDeletionReceipt: 'AccountDeletionReceipt', signInCopy: { en: { backToCreate: 'Back to create account', emailNotConfirmed: 'Confirm your email address before signing in.' } }, signUpCopy: { en: {} }, trialCopy: { en: {} } };
   }
   return realLoad.apply(this, arguments);
 };
@@ -121,9 +127,9 @@ function find(element, type, predicate = () => true) {
   for (const child of [children].flat(Infinity)) { const result = find(child, type, predicate); if (result) return result; }
   return null;
 }
-async function mount(session = null, seed = () => {}) {
+async function mount(session = null, seed = () => {}, initialUrl = null) {
   for (const cell of previousHost?.cells || []) cell?.cleanup?.();
-  values.clear(); currentSession = session; preview = null; lastImport = null; websiteFails = false;
+  values.clear(); currentSession = session; preview = null; lastImport = null; websiteFails = false; initialAuthUrl = initialUrl;
   deletionReply = null; cancelledReminderUsers = []; seed(values);
   Object.assign(ownerSync, { loaded: true, row: { schedule: {} }, status: 'SUBSCRIBED' });
   ownerSync.refresh = async () => ({ pendingCount: 0 });
@@ -258,6 +264,69 @@ test('restored sign-in offers the weekly brief only after the Home schedule is a
   brief = app.screen('WeeklyBrief');
   assert.equal(brief.ready, false);
   assert.equal(brief.calendar, undefined);
+});
+
+test('the confirmation return link opens native sign-in on cold launch and preserves an existing session', async () => {
+  const returnUrl = 'com.kidssync.app://sign-in';
+  const drafts = new Map();
+  await preferences.createPreferenceStore({ setItem: async (key, value) => drafts.set(key, value),
+    removeItem: async key => drafts.delete(key) }).savePending(answers);
+  const signedOut = await mount(null, target => { for (const [key, value] of drafts) target.set(key, value); }, returnUrl);
+  assert.ok(signedOut.screen('SignInScreen'));
+  signedOut.screen('SignInScreen').onBack(); await signedOut.settle();
+  assert.ok(signedOut.screen('WelcomeScreen'));
+  onAuthUrl({ url: returnUrl + '#access_token=ignored' }); await signedOut.settle();
+  assert.ok(signedOut.screen('WelcomeScreen'));
+  onAuthUrl({ url: returnUrl }); await signedOut.settle();
+  assert.ok(signedOut.screen('SignInScreen'));
+  signedOut.screen('SignInScreen').onEmailChange('helper@example.test');
+  signedOut.screen('SignInScreen').onPasswordChange('my-password');
+  await signedOut.screen('SignInScreen').onSignIn(); await signedOut.settle();
+  assert.deepEqual(signedOut.screen('CalendarScreen').preferences, answers);
+
+  const signedIn = await mount({ user: { id: 'another-user', email: 'other@example.test' } }, undefined, returnUrl);
+  assert.ok(signedIn.screen('HomeScreen'));
+  find(signedIn.render(), BottomNavigation).props.onChange('family');
+  onAuthUrl({ url: returnUrl }); await signedIn.settle();
+  assert.equal(signedIn.screen('FamilyScreen').user.id, 'another-user');
+});
+
+test('returning from email lets the same native signup sign in with its exact in-memory credentials', async t => {
+  const app = await mount();
+  await app.screen('WelcomeScreen').onSignIn(); await app.screen('SignInScreen').onCreateAccount();
+  const signup = compileScreen('src/screens/SignUpScreen.js').default;
+  const state = { cells: [], cursor: 0 };
+  const renderSignup = () => {
+    const props = app.screen('SignUpScreen');
+    assert.ok(props);
+    host = state; state.cursor = 0;
+    return signup(props);
+  };
+  const field = label => find(renderSignup(), 'TextInput', el => el.props.accessibilityLabel === label);
+  const button = label => find(renderSignup(), 'Pressable', el => find(el, 'Text')?.props.children === label);
+  const email = 'parent+confirmed@example.test', password = ' Original pass9! ';
+  field('Email address').props.onChangeText(' ' + email + ' ');
+  field('Password').props.onChangeText(password); field('Confirm password').props.onChangeText(password);
+  await button('Create account').props.onPress();
+  assert.ok(find(renderSignup(), 'Text', el => el.props.children === email));
+  assert.ok(!JSON.stringify([...values.values()]).includes(password));
+  let calls = 0;
+  t.mock.method(client.auth, 'signInWithPassword', async credentials => {
+    assert.deepEqual(credentials, { email, password });
+    calls += 1;
+    if (calls === 1) return { error: { code: 'email_not_confirmed' } };
+    currentSession = { user: { id: 'new-account', email } };
+    authListener('SIGNED_IN', currentSession);
+    return { data: { session: currentSession, user: currentSession.user } };
+  });
+  onAuthUrl({ url: 'com.kidssync.app://sign-in' });
+  await app.settle(); assert.equal(calls, 0);
+  await button('I’ve confirmed my email — sign in').props.onPress(); await app.settle();
+  assert.ok(find(renderSignup(), 'Text', el => el.props.children === 'Confirm your email address before signing in.'));
+  assert.ok(button('Sign in with a password'));
+  await button('I’ve confirmed my email — sign in').props.onPress(); await app.settle();
+  assert.ok(app.screen('HomeScreen')); assert.equal(calls, 2);
+  assert.ok(!JSON.stringify([...values.values()]).includes(password));
 });
 test('Home sends scoped create, add, and detail requests to Calendar', async () => {
   const app = await mount({ user: { id: 'account-a', email: 'test@example.com' } });
