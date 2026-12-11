@@ -22,6 +22,7 @@ export const signUpCopy = {
     rateLimited: 'Too many attempts. Please wait a little and try again.', connectionFailed: 'Could not connect. Check your internet connection and try again.',
     authFailed: 'Could not create your account. Please try again.',
     checkEmail: 'Check your email', confirmationIntro: 'Open the confirmation link in your email, then come back to KidsSync.',
+    expoConfirmationIntro: 'Confirm your email, then tap Open Expo Go. If the project list appears, choose KidsSync and sign in.',
     confirmSignIn: 'I’ve confirmed my email — sign in', signingIn: 'Signing in…', passwordSignIn: 'Sign in with a password',
     confirmationExisting: 'If you already have an account, use your existing password. Check spam if you’re waiting for a new account email.',
     changeEmail: 'Use a different email'
@@ -42,13 +43,14 @@ export const signUpCopy = {
     rateLimited: '尝试次数过多，请稍后重试。', connectionFailed: '无法连接，请检查网络后重试。',
     authFailed: '无法创建账户，请重试。',
     checkEmail: '请查收邮件', confirmationIntro: '打开邮件中的确认链接，然后回到 KidsSync。',
+    expoConfirmationIntro: '确认邮箱后，轻点“打开 Expo Go”。如果出现项目列表，请选择 KidsSync 并登录。',
     confirmSignIn: '已确认邮箱，登录应用', signingIn: '正在登录…', passwordSignIn: '手动输入密码登录',
     confirmationExisting: '如果已有账户，请使用原密码登录。若在等新账户的确认邮件，请检查垃圾邮件。',
     changeEmail: '使用其他邮箱'
   }
 };
 
-export default function SignUpScreen({ language, email, onEmailChange, onCreateAccount, onConfirmSignIn, onSignIn, onPreview, onBack, backLabel, hasPreferences, busy, error }) {
+export default function SignUpScreen({ language, email, fromExpoGo, onEmailChange, onCreateAccount, onConfirmSignIn, onSignIn, onPreview, onBack, backLabel, hasPreferences, busy, error }) {
   const t = signUpCopy[language] || signUpCopy.en;
   const [privacyFailed, setPrivacyFailed] = useState(false);
   const { colors } = useAppearance(), styles = useThemeStyles(createStyles);
@@ -95,7 +97,7 @@ export default function SignUpScreen({ language, email, onEmailChange, onCreateA
           {hasPreferences && <Text style={styles.savedText}>{t.saved}</Text>}
           {confirmationEmail ? <View style={styles.confirmation} accessibilityLiveRegion="polite">
             <Text style={styles.emailValue}>{confirmationEmail}</Text>
-            <Text style={styles.secondary}>{t.confirmationIntro}</Text>
+            <Text style={styles.secondary}>{fromExpoGo ? t.expoConfirmationIntro : t.confirmationIntro}</Text>
             {!!error && <View accessibilityRole="alert" style={styles.errorRow}><CircleAlert size={18} color={colors.error} aria-hidden={true} /><Text style={styles.error}>{error}</Text></View>}
             <Pressable accessibilityRole="button" disabled={busy} accessibilityState={{ disabled: busy, busy }}
               onPress={() => onConfirmSignIn(confirmationEmail, pendingSignIn.password)}

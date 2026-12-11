@@ -7001,7 +7001,8 @@
     .welcome-back-empty { padding: 26px 16px; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); text-align: center; }
     .welcome-back-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
     #iphoneSignupDialog .welcome-back-actions { display: grid; grid-template-columns: 1fr; }
-    #iphoneSignupDialog .primary-btn { display: grid; place-items: center; min-height: 44px; text-decoration: none; }
+    #iphoneSignupDialog a { display: grid; place-items: center; min-height: 44px; text-decoration: none; }
+    #iphoneSignupDialog [hidden] { display: none; }
     .weekly-summary-dialog { width: min(760px, calc(100% - 24px)); }
     .weekly-summary-body { padding: 20px 22px 24px; }
     .weekly-summary-range { margin: 0 0 16px; color: var(--muted); font-size: 14px; font-weight: 750; }
@@ -11622,7 +11623,8 @@
     <form method="dialog" class="welcome-back-body">
       <p id="iphoneSignupBody" class="welcome-back-intro" data-i18n="auth.iphoneReturnHelp">Open KidsSync on your iPhone and sign in with the email and password you used to create your account. You can also open the app from your Home Screen.</p>
       <div class="welcome-back-actions">
-        <a class="primary-btn" href="com.kidssync.app://sign-in" data-i18n="auth.iphoneOpen">Open KidsSync</a>
+        <a id="iphoneStandaloneLink" class="primary-btn" href="com.kidssync.app://sign-in" data-i18n="auth.iphoneOpen">Open KidsSync</a>
+        <a id="iphoneExpoGoLink" class="ghost-btn" href="exp://" data-i18n="auth.expoOpen">Open Expo Go</a>
         <button class="ghost-btn" type="submit" data-i18n="auth.iphoneStay">Continue on the website</button>
       </div>
     </form>
@@ -12055,6 +12057,8 @@
         "auth.iphoneConfirmed": "Email confirmed",
         "auth.iphoneReturnHelp": "Open KidsSync on your iPhone and sign in with the email and password you used to create your account. You can also open the app from your Home Screen.",
         "auth.iphoneOpen": "Open KidsSync",
+        "auth.expoOpen": "Open Expo Go",
+        "auth.expoReturnHelp": "If Expo Go asks which project to open, choose KidsSync. Then tap Sign in and use the email and password you just registered.",
         "auth.iphoneStay": "Continue on the website",
         "auth.resetHelp": "We will email you a secure password-reset link.",
         "auth.sendReset": "Send Reset Link",
@@ -13245,6 +13249,8 @@
         "auth.iphoneConfirmed": "邮箱已验证",
         "auth.iphoneReturnHelp": "打开 iPhone 上的 KidsSync，用注册时的邮箱和密码登录。你也可以从主屏幕打开应用。",
         "auth.iphoneOpen": "打开 KidsSync",
+        "auth.expoOpen": "打开 Expo Go",
+        "auth.expoReturnHelp": "如果 Expo Go 显示项目列表，请选择 KidsSync。然后点按「登录」，输入刚注册的邮箱和密码。",
         "auth.iphoneStay": "继续使用网页版",
         "auth.resetHelp": "我们会通过电子邮件发送安全的密码重置链接。",
         "auth.sendReset": "发送重置链接",
@@ -16513,7 +16519,23 @@
       // user's ID travels across that reload, never their token or password.
       if (show && reloading) state.kidsSyncSignupReturn = session.user.id;
       if (remembered || (show && reloading)) history.replaceState(state, "");
-      if (show && !reloading) document.getElementById("iphoneSignupDialog").showModal();
+      if (!show || reloading) return;
+
+      // The signup client selects a fixed launcher. Account metadata never supplies a URL.
+      const fromExpoGo = session.user.user_metadata?.kidssync_signup_client === "expo-go";
+      const expoLink = document.getElementById("iphoneExpoGoLink");
+      const help = document.getElementById("iphoneSignupBody");
+      document.getElementById("iphoneStandaloneLink").hidden = fromExpoGo;
+      expoLink.className = fromExpoGo ? "primary-btn" : "ghost-btn";
+      help.dataset.i18n = fromExpoGo ? "auth.expoReturnHelp" : "auth.iphoneReturnHelp";
+      help.textContent = t(help.dataset.i18n);
+      document.getElementById("iphoneSignupDialog").showModal();
+      // iOS may require a user gesture, especially inside an email browser.
+      // Leave the same launcher visible so a tap can finish the handoff.
+      if (fromExpoGo) {
+        try { window.location.assign("exp://"); }
+        catch { /* The Open Expo Go link remains available for a tap. */ }
+      }
     }
 
     async function initializeCloudSync() {

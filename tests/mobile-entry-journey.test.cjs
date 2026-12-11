@@ -26,6 +26,7 @@ let initialAuthUrl, onAuthUrl;
 let deletionReply, cancelledReminderUsers = [];
 let previousHost;
 const appearance = { colors: {}, settings: {} };
+const expoEnvironment = { isRunningInExpoGo: () => false };
 const hooks = { ...React,
   useState(initial) {
     const owner = host, index = owner.cursor++;
@@ -60,6 +61,7 @@ const client = { auth: {
 const realLoad = Module._load;
 Module._load = function (request, parent) {
   if (request === 'react') return hooks;
+  if (request === 'expo') return expoEnvironment;
   if (request === 'react-native') return { ActivityIndicator: 'Spinner', View: 'View', Text: 'Text', Pressable: 'Pressable', Image: 'Image', ScrollView: 'ScrollView',
     StyleSheet: { create: value => value }, AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
     KeyboardAvoidingView: 'KeyboardAvoidingView', TextInput: 'TextInput', Keyboard: { dismiss() {} },
@@ -291,7 +293,9 @@ test('the confirmation return link opens native sign-in on cold launch and prese
   assert.equal(signedIn.screen('FamilyScreen').user.id, 'another-user');
 });
 
-test('returning from email lets the same native signup sign in with its exact in-memory credentials', async t => {
+for (const fromExpoGo of [false, true]) test(`returning from email lets the same ${fromExpoGo ? 'Expo Go' : 'standalone'} signup sign in with its exact in-memory credentials`, async t => {
+  t.mock.method(expoEnvironment, 'isRunningInExpoGo', () => fromExpoGo);
+  const signupRequests = t.mock.method(client.auth, 'signUp');
   const app = await mount();
   await app.screen('WelcomeScreen').onSignIn(); await app.screen('SignInScreen').onCreateAccount();
   const signup = compileScreen('src/screens/SignUpScreen.js').default;
@@ -308,7 +312,12 @@ test('returning from email lets the same native signup sign in with its exact in
   field('Email address').props.onChangeText(' ' + email + ' ');
   field('Password').props.onChangeText(password); field('Confirm password').props.onChangeText(password);
   await button('Create account').props.onPress();
+  const { options } = signupRequests.mock.calls[0].arguments[0];
+  assert.deepEqual(options, fromExpoGo
+    ? { emailRedirectTo: 'https://kid-sync-delta.vercel.app/', data: { kidssync_signup_client: 'expo-go' } }
+    : { emailRedirectTo: 'https://kid-sync-delta.vercel.app/' });
   assert.ok(find(renderSignup(), 'Text', el => el.props.children === email));
+  assert.equal(!!find(renderSignup(), 'Text', el => String(el.props.children).includes('Open Expo Go')), fromExpoGo);
   assert.ok(!JSON.stringify([...values.values()]).includes(password));
   let calls = 0;
   t.mock.method(client.auth, 'signInWithPassword', async credentials => {
@@ -319,13 +328,16 @@ test('returning from email lets the same native signup sign in with its exact in
     authListener('SIGNED_IN', currentSession);
     return { data: { session: currentSession, user: currentSession.user } };
   });
-  onAuthUrl({ url: 'com.kidssync.app://sign-in' });
+  // Selecting KidsSync again in Expo Go need not deliver a custom sign-in URL.
+  if (!fromExpoGo) onAuthUrl({ url: 'com.kidssync.app://sign-in' });
   await app.settle(); assert.equal(calls, 0);
   await button('I’ve confirmed my email — sign in').props.onPress(); await app.settle();
   assert.ok(find(renderSignup(), 'Text', el => el.props.children === 'Confirm your email address before signing in.'));
   assert.ok(button('Sign in with a password'));
   await button('I’ve confirmed my email — sign in').props.onPress(); await app.settle();
   assert.ok(app.screen('HomeScreen')); assert.equal(calls, 2);
+  find(app.render(), BottomNavigation).props.onChange('calendar');
+  assert.ok(app.screen('CalendarScreen'));
   assert.ok(!JSON.stringify([...values.values()]).includes(password));
 });
 test('Home sends scoped create, add, and detail requests to Calendar', async () => {

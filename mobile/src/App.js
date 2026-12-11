@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isRunningInExpoGo } from 'expo';
 import {
   ActivityIndicator, AppState, Image,
   Dimensions, Linking, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions
@@ -106,6 +107,7 @@ function BottomNavigation({ language, active, onChange, familyPendingCount = 0 }
 function Workspace() {
   const [language, setLanguage] = useDeviceLanguage();
   const t = copy[language];
+  const fromExpoGo = Platform.OS !== 'web' && isRunningInExpoGo();
   const [session, setSession] = useState(null);
   const [booting, setBooting] = useState(true);
   const [email, setEmail] = useState('');
@@ -546,7 +548,7 @@ function Workspace() {
     authRequest.current = true;
     setBusy(true); setError('');
     try {
-      return await signUpHelpers.createAccount(supabase, email, newPassword, confirmation);
+      return await signUpHelpers.createAccount(supabase, email, newPassword, confirmation, fromExpoGo);
     } catch (authError) {
       setError(signUpCopy[language][signUpHelpers.signUpErrorKey(authError)]);
       return null;
@@ -733,7 +735,7 @@ function Workspace() {
         error={error || (trial.error ? trialCopy[language][trial.error] || trialCopy[language].saveFailed : '')} /> : entryScreen === 'onboarding' && (!session || trialSetupReturn || accountSetup) ?
       <OnboardingScreen language={language} initialDraft={onboardingInitial} onDraftChange={saveSetupDraft} onComplete={completeSetup} returnToCalendar={trialSetupReturn || accountSetup}
         onBack={() => { setEntryScreen(trialSetupReturn ? 'personalize' : 'welcome'); setTrialSetupReturn(false); setAccountSetup(false); }} /> : !session && entryScreen === 'signup' ?
-      <SignUpScreen language={language} email={email} hasPreferences={!!pendingSetup} busy={busy} error={error || (trial.error ? trialCopy[language][trial.error] || trialCopy[language].saveFailed : '')} backLabel={trialAuthIntent ? t.trialBack : undefined}
+      <SignUpScreen language={language} email={email} fromExpoGo={fromExpoGo} hasPreferences={!!pendingSetup} busy={busy} error={error || (trial.error ? trialCopy[language][trial.error] || trialCopy[language].saveFailed : '')} backLabel={trialAuthIntent ? t.trialBack : undefined}
         onEmailChange={value => { setEmail(value); setError(''); }} onCreateAccount={createAccount} onConfirmSignIn={signIn}
         onSignIn={() => beginSignIn(true)} onPreview={() => beginTrial({ returnTo: 'signup' })} onBack={trialAuthIntent ? () => setEntryScreen('personalize') : pendingSetup ? beginSetup : beginSignIn} /> : !session ?
       <SignInScreen language={language} email={email} password={password} busy={busy} error={error}

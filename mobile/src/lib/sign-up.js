@@ -9,16 +9,15 @@ function validateSignUp(email, password, confirmation) {
   return errors;
 }
 
-async function createAccount(client, email, password, confirmation) {
+async function createAccount(client, email, password, confirmation, fromExpoGo = false) {
   if (Object.keys(validateSignUp(email, password, confirmation)).length) {
     const error = new Error('Invalid sign-up fields');
     error.code = 'INVALID_FIELDS';
     throw error;
   }
-  const { data, error } = await client.auth.signUp({
-    email: email.trim(), password,
-    options: { emailRedirectTo: 'https://kid-sync-delta.vercel.app/' }
-  });
+  const options = { emailRedirectTo: 'https://kid-sync-delta.vercel.app/' };
+  if (fromExpoGo === true) options.data = { kidssync_signup_client: 'expo-go' };
+  const { data, error } = await client.auth.signUp({ email: email.trim(), password, options });
   if (error) throw error;
   if (!data?.user) throw new Error('Account creation did not complete');
   // No session means verification is still required, including privacy-preserving
