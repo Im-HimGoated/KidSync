@@ -64,6 +64,8 @@ const client = { auth: {
   onAuthStateChange(fn) { authListener = fn; return { data: { subscription: { unsubscribe() {} } } }; },
   getSession: async () => ({ data: { session: currentSession } }), startAutoRefresh() {}, stopAutoRefresh() {},
   getUser: async () => ({ data: { user: currentSession?.user } }),
+  async verifyOtp() { throw Error('Unexpected verification'); },
+  async resend() { throw Error('Unexpected resend'); },
   async signUp() { return { data: { user: { id: 'account-a' }, session: null } }; },
   async signInWithPassword() { currentSession = { user: { id: 'account-a', email: 'test@example.com' } }; authListener('SIGNED_IN', currentSession); return { data: { session: currentSession } }; },
   async signOut() { currentSession = null; authListener('SIGNED_OUT', null); return {}; }
@@ -117,7 +119,7 @@ Module._load = function (request, parent) {
       './screens/PersonalizeCalendarScreen': 'PersonalizeCalendarScreen', './screens/HomeScreen': 'HomeScreen',
       './screens/FamilyScreen': 'FamilyScreen', './calendar/CalendarScreen': 'CalendarScreen', './ui/AccountSettings': 'AccountSettings', './ui/SyncStatus': 'SyncStatus',
       './ui/PreviewDraftReview': 'PreviewDraftReview', './ui/WeeklyBrief': 'WeeklyBrief' };
-    if (names[request]) return { __esModule: true, default: names[request], AccountDeletionReceipt: 'AccountDeletionReceipt', signInCopy: { en: { backToCreate: 'Back to create account', emailNotConfirmed: 'Confirm your email address before signing in.' } }, signUpCopy: { en: {} }, trialCopy: { en: {} } };
+    if (names[request]) return { __esModule: true, default: names[request], AccountDeletionReceipt: 'AccountDeletionReceipt', signInCopy: { en: { backToCreate: 'Back to create account', emailNotConfirmed: 'Confirm your email address before signing in.' } }, signUpCopy: { en: { codeExpired: 'Expired code', rateLimited: 'Please wait' } }, trialCopy: { en: {} } };
   }
   return realLoad.apply(this, arguments);
 };
@@ -305,10 +307,12 @@ test('the confirmation return link opens native sign-in on cold launch and prese
   assert.equal(signedIn.screen('FamilyScreen').user.id, 'another-user');
 });
 
-for (const fromExpoGo of [false, true]) test(`returning from email lets the same ${fromExpoGo ? 'Expo Go' : 'standalone'} signup sign in with its exact in-memory credentials`, async t => {
+for (const fromExpoGo of [false, true]) test(`legacy link fallback lets the same ${fromExpoGo ? 'Expo Go' : 'standalone'} signup sign in with its exact in-memory credentials`, async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   t.mock.method(expoEnvironment, 'isRunningInExpoGo', () => fromExpoGo);
-  const signupRequests = t.mock.method(client.auth, 'signUp');
+  const helpers = require('../mobile/src/lib/sign-up');
+  const create = helpers.createAccount;
+  t.mock.method(helpers, 'createAccount', async (...args) => ({ ...await create(...args), usesSignupCode: false }));
   const app = await mount();
   await app.screen('WelcomeScreen').onSignIn(); await app.screen('SignInScreen').onCreateAccount();
   const signup = compileScreen('src/screens/SignUpScreen.js').default;
@@ -328,10 +332,6 @@ for (const fromExpoGo of [false, true]) test(`returning from email lets the same
   field('Email address').props.onChangeText(' ' + email + ' ');
   field('Password').props.onChangeText(password); field('Confirm password').props.onChangeText(password);
   await button('Create account').props.onPress();
-  const { options } = signupRequests.mock.calls[0].arguments[0];
-  assert.deepEqual(options, fromExpoGo
-    ? { emailRedirectTo: 'https://kid-sync-delta.vercel.app/', data: { kidssync_signup_client: 'expo-go' } }
-    : { emailRedirectTo: 'https://kid-sync-delta.vercel.app/' });
   assert.ok(find(renderSignup(), 'Text', el => el.props.children === email));
   assert.equal(!!find(renderSignup(), 'Text', el => String(el.props.children).includes('Open Expo Go')), fromExpoGo);
   assert.ok(!JSON.stringify([...values.values()]).includes(password));
@@ -361,11 +361,9 @@ for (const fromExpoGo of [false, true]) test(`returning from email lets the same
 });
 test('a restarted app prefills the pending signup and opens Calendar only after its password is accepted', async t => {
   const email = 'parent+restart@example.test';
-  const first = await mount();
-  await first.screen('WelcomeScreen').onSignIn();
-  await first.screen('SignInScreen').onCreateAccount();
-  first.screen('SignUpScreen').onEmailChange(email);
-  await first.screen('SignUpScreen').onCreateAccount('signup-pass-1', 'signup-pass-1');
+  await mount();
+  // Simulate a pending link sent by build 6 before installing the update.
+  await require('../mobile/src/lib/pending-signup').createPendingSignupStore(storage).remember(email);
   const snapshot = new Map(values);
   assert.ok(!JSON.stringify([...snapshot.values()]).includes('signup-pass-1'));
   const signIn = t.mock.method(client.auth, 'signInWithPassword', async credentials => {
@@ -987,4 +985,65 @@ test('the settings privacy policy opens the public notice and can retry after a 
       assert.equal(lastOpenedUrl, 'https://kid-sync-delta.vercel.app/privacy.html');
     } finally { websiteFails = false; }
   }
+});
+
+for (const fromExpoGo of [true, false]) test(`verified signup opens Calendar without a browser or password retry on ${fromExpoGo ? 'Expo Go' : 'standalone'}`, async t => {
+  t.mock.method(expoEnvironment, 'isRunningInExpoGo', () => fromExpoGo);
+  const email = 'parent+otp@example.test';
+  const app = await mount();
+  const create = t.mock.method(client.auth, 'signUp');
+  const signIn = t.mock.method(client.auth, 'signInWithPassword');
+  await app.screen('WelcomeScreen').onSignIn();
+  await app.screen('SignInScreen').onCreateAccount();
+  app.screen('SignUpScreen').onEmailChange(email);
+  const result = await app.screen('SignUpScreen').onCreateAccount('code-signup-1', 'code-signup-1');
+  assert.equal(result.usesSignupCode, true);
+  const options = create.mock.calls[0].arguments[0].options;
+  assert.equal(options.data.kidssync_signup_code, 'v1');
+  assert.equal(options.data.kidssync_signup_client, fromExpoGo ? 'expo-go' : undefined);
+  assert.ok(!JSON.stringify([...values.values()]).includes('code-signup-1'));
+  const snapshot = new Map(values);
+  const active = fromExpoGo ? await mount(null, map => snapshot.forEach((v, k) => map.set(k, v))) : app;
+  assert.equal(active.screen('SignUpScreen').initialCodeEmail, email);
+  const ui = () => active.screen('SignUpScreen');
+  const verify = t.mock.method(client.auth, 'verifyOtp', async ({token, type, email: address}) => {
+    assert.equal(type, 'email');
+    assert.equal(address, email);
+    if (token !== '00018041') return { error: { code: 'otp_expired' } };
+    currentSession = { user: { id: 'confirmed-otp-user', email } };
+    authListener('SIGNED_IN', currentSession);
+    return { data: { session: currentSession } };
+  });
+  const resend = t.mock.method(client.auth, 'resend', async () => ({ error: null }));
+  assert.equal(await ui().onVerifySignupCode('someone@example.test', '00018041'), 'busy');
+  assert.equal(verify.mock.calls.length, 0);
+  assert.equal(await ui().onVerifySignupCode(email, '11111111'), 'codeExpired');
+  assert.equal(ui().error, 'Expired code');
+  assert.equal(active.screen('CalendarScreen'), undefined);
+  const sending = ui().onResendSignupCode(email);
+  assert.equal(await ui().onVerifySignupCode(email, '00018041'), 'busy');
+  assert.equal(await sending, 'sent');
+  assert.deepEqual(resend.mock.calls[0].arguments[0], { type: 'signup', email, options: { emailRedirectTo: 'https://kid-sync-delta.vercel.app/' } });
+  assert.equal(await ui().onVerifySignupCode(email, '00018041'), 'signedIn');
+  await active.settle();
+  assert.equal(signIn.mock.calls.length, 0);
+  assert.equal(find(active.render(), BottomNavigation).props.active, 'calendar');
+  assert.ok(active.screen('CalendarScreen'));
+  assert.equal(await require('../mobile/src/lib/pending-signup').createPendingSignupStore(storage).read(), null);
+  assert.ok(!JSON.stringify([...values.values()]).includes('00018041'));
+});
+
+test('password fallback can return to code entry and the same original resend deadline', async () => {
+  const email = 'back+code@example.test';
+  const app = await mount();
+  await app.screen('WelcomeScreen').onSignIn();
+  await app.screen('SignInScreen').onCreateAccount();
+  app.screen('SignUpScreen').onEmailChange(email);
+  await app.screen('SignUpScreen').onCreateAccount('signup-example-1', 'signup-example-1');
+  const sentAt = app.screen('SignUpScreen').initialCodeSentAt;
+  assert.ok(Number.isFinite(sentAt) && Math.abs(sentAt - Date.now()) < 5000);
+  await app.screen('SignUpScreen').onSignIn(); await app.settle();
+  app.screen('SignInScreen').onBack(); await app.settle();
+  assert.equal(app.screen('SignUpScreen').initialCodeEmail, email);
+  assert.equal(app.screen('SignUpScreen').initialCodeSentAt, sentAt);
 });

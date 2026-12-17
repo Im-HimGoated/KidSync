@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en"><body style="font-family:-apple-system,BlinkMacSystemFont,Arial,sans-serif;background:#f3f7f4;color:#192e29;padding:20px 8px">
+<div style="max-width:470px;margin:0 auto;padding:28px 24px;background:#ffffff;border:1px solid #d9e8df;border-radius:18px">
+  <div style="font-weight:bold;color:#16634f;font-size:20px">KidsSync</div>
+  {{ if .Data.kidssync_signup_code }}
+  <h1 style="font-size:23px;margin:24px 0 10px">Confirm your email</h1>
+  <p style="font-size:16px;line-height:1.5">Enter this code on the KidsSync screen where you signed up.</p>
+  <div style="font-size:30px;font-weight:bold;letter-spacing:3px;text-align:center;padding:16px 0;background:#e8f6ee;color:#124c3c;border-radius:12px">{{ .Token }}</div>
+  <p style="line-height:1.5">The code expires in one hour. If you requested another code, use the newest one. Never share it with anyone.</p>
+  <p lang="zh" style="line-height:1.5">请在注册 KidsSync 的页面输入上方的 8 位验证码。验证码一小时内有效。请使用最新的验证码，切勿与他人分享。</p>
+  {{ else }}
+  <h1 style="font-size:23px;margin:24px 0 10px">Confirm your email</h1>
+  <p style="font-size:16px;line-height:1.5">Confirm your email to finish creating your KidsSync account.</p>
+  <p><a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:14px 18px;background:#16634f;color:#ffffff;border-radius:10px;text-decoration:none;font-weight:bold">Confirm email address</a></p>
+  <p style="line-height:1.5">If you signed up on your phone, switch back to KidsSync after confirming.</p>
+  {{ end }}
+  <p style="color:#50625b;font-size:14px;line-height:1.5;border-top:1px solid #e3eee6;padding-top:16px">If you didn’t sign up for KidsSync, ignore this email.</p>
+</div></body></html>

@@ -493,11 +493,20 @@ function Workspace() {
       setSignInLinkRequested(false);
       return;
     }
-    // Expo Go can restart the project when opened from email. Recover only
-    // the address; the user authorizes a new session with their password.
+    // Restart on the same verification step without restoring a secret.
+    // Older link-based receipts continue to the password screen.
     if (startupSignup) {
       pendingSignup.current = startupSignup;
       setEmail(startupSignup.email);
+      if (startupSignup.method === 'code') {
+        let current = true;
+        preferenceStore.readPending().catch(() => null).then(setup => {
+          if (!current) return;
+          setPendingSetup(setup); setPassword(''); setError('');
+          setStartupSignup(null); setSignInLinkRequested(false); setEntryScreen('signup');
+        });
+        return () => { current = false; };
+      }
     }
     let active = true;
     void beginSignIn(false, () => active).finally(() => {
@@ -595,12 +604,35 @@ function Workspace() {
     try {
       const result = await signUpHelpers.createAccount(supabase, email, newPassword, confirmation, fromExpoGo);
       if (result.status === 'confirmation' && result.automaticSignIn !== false && Platform.OS !== 'web') {
-        pendingSignup.current = await pendingSignups.remember(result.email).catch(() => null);
+        pendingSignup.current = await pendingSignups.remember(result.email, result.usesSignupCode ? 'code' : undefined).catch(() => null);
       }
       return result;
     } catch (authError) {
       setError(signUpCopy[language][signUpHelpers.signUpErrorKey(authError)]);
       return null;
+    } finally { authRequest.current = false; setBusy(false); }
+  }
+
+  async function finishSignup(address, code, resend = false) {
+    if (authRequest.current || session || entryScreen !== 'signup'
+      || address.trim().toLowerCase() !== email.trim().toLowerCase()) return 'busy';
+    authRequest.current = true;
+    setBusy(true); setError('');
+    try {
+      if (resend) {
+        await signUpHelpers.resendSignupCode(supabase, address);
+        if (Platform.OS !== 'web') pendingSignup.current = await pendingSignups.remember(address, 'code').catch(() => null);
+        return 'sent';
+      }
+      calendarAfterSignup.current = address.trim().toLowerCase();
+      await signUpHelpers.verifySignupCode(supabase, address, code);
+      setPassword('');
+      return 'signedIn';
+    } catch (err) {
+      calendarAfterSignup.current = null;
+      const key = signUpHelpers.signupCodeErrorKey(err, resend);
+      setError(signUpCopy[language][key]);
+      return key;
     } finally { authRequest.current = false; setBusy(false); }
   }
 
@@ -787,6 +819,11 @@ function Workspace() {
         onBack={() => { setEntryScreen(trialSetupReturn ? 'personalize' : 'welcome'); setTrialSetupReturn(false); setAccountSetup(false); }} /> : !session && entryScreen === 'signup' ?
       <SignUpScreen language={language} email={email} fromExpoGo={fromExpoGo} onDiscardPending={forgetPendingSignup} hasPreferences={!!pendingSetup} busy={busy} error={error || (trial.error ? trialCopy[language][trial.error] || trialCopy[language].saveFailed : '')} backLabel={trialAuthIntent ? t.trialBack : undefined}
         onEmailChange={value => { setEmail(value); setError(''); }} onCreateAccount={createAccount}
+        initialCodeEmail={finishingSignup && pendingSignup.current.method === 'code' ? email : ''}
+        initialCodeSentAt={finishingSignup && pendingSignup.current.method === 'code'
+          ? pendingSignup.current.expiresAt - 60 * 60 * 1000 : undefined}
+        onClearCodeError={() => setError('')} onVerifySignupCode={(address, code) => finishSignup(address, code)}
+        onResendSignupCode={address => finishSignup(address, null, true)}
         onConfirmSignIn={(address, secret, automatic) => signIn(address, secret, { afterSignup: true, automatic })}
         onSignIn={() => beginSignIn(true)} onPreview={() => beginTrial({ returnTo: 'signup' })} onBack={trialAuthIntent ? () => setEntryScreen('personalize') : pendingSetup ? beginSetup : beginSignIn} /> : !session ?
       <SignInScreen language={language} email={email} password={password} finishingSignup={finishingSignup} busy={busy} error={error}
@@ -794,7 +831,12 @@ function Workspace() {
         onEmailChange={changeSignInEmail}
         onPasswordChange={value => { setPassword(value); setError(''); }}
         onSignIn={() => signIn(email, password, { afterSignup: finishingSignup })} onCreateAccount={beginCreateAccount} onGetStarted={beginSetup} onOpenWebsite={openWebsite} onRecover={recoverPassword}
-        onBack={() => { forgetPendingSignup(); setError(''); setPassword(''); setEntryScreen(trialAuthIntent ? 'personalize' : signInFromSignUp ? 'signup' : 'welcome'); }} /> : <View style={styles.content}>
+        onBack={() => {
+          const returningToCode = signInFromSignUp && finishingSignup && pendingSignup.current.method === 'code';
+          if (!returningToCode) forgetPendingSignup();
+          setError(''); setPassword('');
+          setEntryScreen(returningToCode ? 'signup' : trialAuthIntent ? 'personalize' : signInFromSignUp ? 'signup' : 'welcome');
+        }} /> : <View style={styles.content}>
         {!!error && <Text accessibilityRole="alert" style={[styles.error, { color: appearance.colors.error }]}>{error === 'sync' ? t.failed : error}</Text>}
         <SyncStatus key={session.user.id} sync={ownerSync} language={language} reviewOpen={syncReviewOpen} onReviewOpenChange={setSyncReviewOpen} />
         {accountPreview && <View style={[styles.trialNotice, { backgroundColor: appearance.colors.successSoft, borderColor: appearance.colors.line }]}>

@@ -1,8 +1,9 @@
-const CACHE_NAME = "kidssync-shell-v152";
+const CACHE_NAME = "kidssync-shell-v153";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./shared/backend/config.js",
+  "./shared/backend/signup-fetch.js",
   "./shared/family-profile-links.js?v=1",
   "./assets/ui-polish.css",
   "./assets/ui-refinement.css?v=2",

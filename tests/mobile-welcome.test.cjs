@@ -16,7 +16,7 @@ test('native entry defaults to welcome after auth restores, and existing session
   // actual Workspace component in mobile-entry-journey.test.cjs.
   assert.match(app, /<WelcomeScreen language=\{language\}/);
   assert.match(app, /setEntryScreen\('signin'\)/);
-  assert.match(app, /setPassword\(''\); setEntryScreen\(trialAuthIntent \? 'personalize' : signInFromSignUp \? 'signup' : 'welcome'\)/);
+  assert.match(app, /setPassword\(''\);\s+setEntryScreen\(returningToCode \? 'signup' : trialAuthIntent \? 'personalize' : signInFromSignUp \? 'signup' : 'welcome'\)/);
 });
 
 test('welcome has matching complete English and Chinese copy', () => {

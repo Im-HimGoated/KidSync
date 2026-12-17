@@ -24,8 +24,8 @@ test('invalid sign-up fields never call the auth service', async () => {
 test('native signup uses existing auth, trims only email, preserves passwords and uses the production confirmation URL', async () => {
   const calls = [];
   const client = { auth: { signUp: async value => { calls.push(value); return { data: { user: { id: 'new' }, session: null } }; } } };
-  assert.deepEqual(await createAccount(client, ' person@example.com ', ' password ', ' password '), { status: 'confirmation', email: 'person@example.com' });
-  assert.deepEqual(calls, [{ email: 'person@example.com', password: ' password ', options: { emailRedirectTo: 'https://kid-sync-delta.vercel.app/' } }]);
+  assert.deepEqual(await createAccount(client, ' person@example.com ', ' password ', ' password '), { status: 'confirmation', email: 'person@example.com', usesSignupCode: true });
+  assert.deepEqual(calls, [{ email: 'person@example.com', password: ' password ', options: { emailRedirectTo: 'https://kid-sync-delta.vercel.app/', data: { kidssync_signup_code: 'v1' } } }]);
 });
 
 test('confirmation-only and immediate-session responses are distinct; missing user data is not success', async () => {

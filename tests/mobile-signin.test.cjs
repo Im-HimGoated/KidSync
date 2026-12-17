@@ -75,7 +75,11 @@ test('sign-in uses bundled family imagery and keeps existing auth/sync ownership
   assert.match(app, /<SignInScreen language=\{language\}/);
   assert.match(app, /signInHelpers.authenticate\(supabase, accountEmail, accountPassword\)/);
   assert.match(app, /signInHelpers.requestPasswordReset\(supabase, email\)/);
-  assert.equal((app.match(/if \(authRequest.current\)/g) || []).length, 3);
+  for (const action of ['signIn', 'createAccount', 'recoverPassword']) {
+    const body = app.split(`async function ${action}(`)[1]?.split('\n  }')[0];
+    assert.match(body, /if \(authRequest\.current\) return [^;]+;\s*authRequest\.current = true;/, action);
+    assert.match(body, /finally \{ authRequest\.current = false;/, action);
+  }
   assert.doesNotMatch(screen, /createClient|\.signInWithPassword\(|\.resetPasswordForEmail\(/);
 });
 

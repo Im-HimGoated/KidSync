@@ -832,6 +832,22 @@
       box-shadow: 0 0 0 3px rgba(47, 127, 211, 0.15);
     }
 
+    #signupEmailSuggestion { padding: 10px 12px 2px; border-radius: 10px; background: #edf5f8; color: #273f50; font-size: 13px; line-height: 1.5; }
+    #signupEmailSuggestion strong { display: block; overflow-wrap: anywhere; }
+    #signupEmailSuggestion .auth-link-btn { min-height: 44px; }
+    #signupCodeForm { grid-template-columns: minmax(0, 1fr); padding: 0; }
+    #signupCodeEmail { margin: -8px 0 6px; font-size: 15px; overflow-wrap: anywhere; }
+    #signupCode { font-size: 22px; font-variant-numeric: tabular-nums; letter-spacing: .18em; }
+    #signupCodeForm .auth-link-btn { min-height: 44px; }
+    #signupCodeForm .auth-link-btn:disabled { color: #526879; cursor: default; text-decoration: none; }
+    #authScreen .code-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 12px; }
+    #signupCodeForm .auth-help { font-size: 13px; margin: 0; }
+    #signupCodeStatus:empty { display: none; }
+    @media (max-width: 395px) {
+      /* Keep the 3:2 photo from scrolling the entire auth form sideways on focus. */
+      #authScreen .auth-visual { width: calc(100% - 20px); }
+    }
+
     .auth-help {
       margin: -7px 0 0;
       color: var(--muted);
@@ -10160,11 +10176,39 @@
               <span data-i18n="auth.email">Email</span>
               <input id="signUpEmail" type="email" autocomplete="email" required>
             </label>
+            <div id="signupEmailSuggestion" role="group" aria-labelledby="signupEmailQuestion signupEmailProposed" hidden>
+              <span id="signupEmailQuestion" data-i18n="auth.gmailQuestion">Did you mean this address?</span>
+              <strong id="signupEmailProposed" dir="ltr"></strong>
+              <div class="code-actions">
+                <button class="auth-link-btn" type="button" id="useSignupGmail" data-i18n="auth.useGmail">Use gmail.com</button>
+                <button class="auth-link-btn" type="button" id="keepSignupEmail" data-i18n="auth.keepAddress">Keep my address</button>
+              </div>
+            </div>
             <div class="auth-field"><label for="signUpPassword" data-i18n="auth.password">Password</label><div class="auth-password-wrap"><input id="signUpPassword" type="password" autocomplete="new-password" minlength="8" required><button class="auth-password-toggle" type="button" data-password-toggle="signUpPassword" data-i18n="auth.showPassword" data-i18n-aria="auth.showPasswordLabel" aria-controls="signUpPassword" aria-label="Show password" aria-pressed="false">Show</button></div></div>
             <p class="auth-help" data-i18n="auth.passwordHelp">Use at least 8 characters.</p>
             <div class="auth-field"><label for="signUpConfirm" data-i18n="auth.confirmPassword">Confirm password</label><div class="auth-password-wrap"><input id="signUpConfirm" type="password" autocomplete="new-password" minlength="8" required><button class="auth-password-toggle" type="button" data-password-toggle="signUpConfirm" data-i18n="auth.showPassword" data-i18n-aria="auth.showPasswordLabel" aria-controls="signUpConfirm" aria-label="Show password" aria-pressed="false">Show</button></div></div>
             <p class="auth-error" id="signUpError" role="alert"></p>
             <button class="auth-submit" type="submit" data-i18n="auth.submitCreate">Create Family Account</button>
+          </form>
+
+          <form class="auth-form" id="signupCodeForm" hidden novalidate>
+            <strong id="signupCodeEmail" dir="ltr"></strong>
+            <label>
+              <span data-i18n="auth.codeLabel">8-digit confirmation code</span>
+              <input id="signupCode" type="text" autocomplete="one-time-code" inputmode="numeric" dir="ltr"
+                aria-describedby="signupCodeEmail signupCodeStatus" required spellcheck="false">
+            </label>
+            <p class="auth-error" id="signupCodeStatus" role="status"></p>
+            <button class="auth-submit" id="verifySignupCode" type="submit" data-i18n="auth.verifyCode">Confirm and sign in</button>
+            <div class="code-actions">
+              <button class="auth-link-btn" type="button" id="resendSignupCode" disabled data-i18n="auth.resendCode">Resend code</button>
+              <button class="auth-link-btn" type="button" id="changeSignupEmail" data-i18n="auth.changeSignupEmail">Change email</button>
+            </div>
+            <p class="auth-help" data-i18n="auth.codeHelp">Already have an account? Sign in or reset your password instead of waiting for a code. For new accounts, check spam too.</p>
+            <div class="code-actions">
+              <button class="auth-link-btn" type="button" id="signupCodeSignIn" data-i18n="auth.passwordSignIn">Sign in with a password</button>
+              <button class="auth-link-btn" type="button" id="signupCodeForgot" data-i18n="auth.forgotPassword">Forgot password?</button>
+            </div>
           </form>
 
           <button class="auth-preview-btn" type="button" id="continuePreview" data-i18n="auth.continuePreview">Continue without signing in</button>
@@ -11735,6 +11779,7 @@
   </dialog>
 
   <script src="./shared/backend/config.js"></script>
+  <script src="./shared/backend/signup-fetch.js"></script>
   <script src="./supabase-config.js"></script>
   <script src="./assets/cloud-snapshot-sync.js?v=1"></script>
   <script src="./shared/family-profile-links.js?v=1"></script>
@@ -12049,7 +12094,26 @@
         "auth.unavailable": "Secure login is unavailable in this browser.",
         "auth.cloudSetup": "Cloud accounts are not connected yet. Guest mode will still save on this device.",
         "auth.cloudReady": "Secure cloud accounts are ready.",
-        "auth.checkEmail": "Check your email to confirm your account, then sign in.",
+        "auth.gmailQuestion": "Did you mean this address?",
+        "auth.useGmail": "Use gmail.com",
+        "auth.keepAddress": "Keep my address",
+        "auth.codeTitle": "Confirm your email",
+        "auth.codePrompt": "Only new accounts get a signup code. Check the inbox for",
+        "auth.codeLabel": "8-digit confirmation code",
+        "auth.verifyCode": "Confirm and sign in",
+        "auth.verifyingCode": "Checking code…",
+        "auth.resendCode": "Resend code",
+        "auth.resendIn": "Resend in {seconds}s",
+        "auth.resendingCode": "Sending…",
+        "auth.resentCode": "For a new account, check your inbox again. Otherwise, sign in or reset your password.",
+        "auth.changeSignupEmail": "Change email",
+        "auth.codeHelp": "Already have an account? Sign in or reset your password instead of waiting for a code. For new accounts, check spam too.",
+        "auth.passwordSignIn": "Sign in with a password",
+        "auth.codeFormat": "Enter all 8 digits from the email.",
+        "auth.codeExpired": "That code is incorrect or has expired. Check the most recent email or request a new code.",
+        "auth.codeRate": "Please wait a minute before trying again.",
+        "auth.codeUnavailable": "Couldn’t check the code. Check your connection and try again.",
+        "auth.resendUnavailable": "Couldn’t resend the code. Check your connection and try again.",
         "auth.emailNotConfirmed": "Confirm your email before signing in.",
         "auth.forgotPassword": "Forgot password?",
         "auth.resetTitle": "Reset your password",
@@ -13241,7 +13305,26 @@
         "auth.unavailable": "此浏览器不支持安全登录。",
         "auth.cloudSetup": "云账户尚未连接。访客模式仍会将更改保存到此设备。",
         "auth.cloudReady": "安全云账户已就绪。",
-        "auth.checkEmail": "请检查电子邮件并确认账户，然后登录。",
+        "auth.gmailQuestion": "你想使用这个邮箱地址吗？",
+        "auth.useGmail": "改用 gmail.com",
+        "auth.keepAddress": "保留原地址",
+        "auth.codeTitle": "验证电子邮箱",
+        "auth.codePrompt": "只有新账户会收到注册验证码。请查看以下邮箱",
+        "auth.codeLabel": "8 位数字邮箱验证码",
+        "auth.verifyCode": "验证并登录",
+        "auth.verifyingCode": "正在验证…",
+        "auth.resendCode": "重新发送验证码",
+        "auth.resendIn": "{seconds} 秒后可重新发送",
+        "auth.resendingCode": "正在发送…",
+        "auth.resentCode": "新用户请再次查看邮箱。已有账户请登录或重设密码。",
+        "auth.changeSignupEmail": "更改邮箱",
+        "auth.codeHelp": "已有账户？请直接登录或重设密码，无需等待验证码。首次注册还可以检查垃圾邮件。",
+        "auth.passwordSignIn": "使用密码登录",
+        "auth.codeFormat": "请输入邮件中的 8 位数字验证码。",
+        "auth.codeExpired": "验证码不正确或已过期。请查看最新邮件或重新申请验证码。",
+        "auth.codeRate": "请稍等一分钟后再试。",
+        "auth.codeUnavailable": "无法验证。请检查网络连接后再试。",
+        "auth.resendUnavailable": "无法重新发送验证码。请检查网络连接后再试。",
         "auth.emailNotConfirmed": "请先确认电子邮件，然后再登录。",
         "auth.forgotPassword": "忘记密码？",
         "auth.resetTitle": "重置密码",
@@ -14137,6 +14220,10 @@
     const AUTH_GUEST_RETURN_KEY = "kidssync.auth.guest-return";
     const AUTH_GUEST_SESSION_VERSION = "welcome-v1";
     const AUTH_PENDING_GUEST_CLAIM_KEY = "kidssync.auth.pending-guest-claim";
+    const AUTH_SIGNUP_CODE_KEY = "kidssync.auth.pending-signup.v1";
+    const SIGNUP_REMEMBER_MS = 60 * 60 * 1000;
+    const SIGNUP_RESEND_MS = 60 * 1000;
+    let webSignup = null;
     const AUTH_GUEST_PROFILE_KEY = "kidssync.guest.profile";
     const AUTH_GUEST_PREVIEW_ELAPSED_KEY = "kidssync.auth.guest-preview-elapsed";
     const AUTH_GUEST_PREVIEW_EXPIRED_KEY = "kidssync.auth.guest-preview-expired";
@@ -14161,6 +14248,7 @@
     );
     const cloudClient = cloudConfigured
       ? globalThis.supabase.createClient(cloudConfig.url, cloudConfig.publishableKey, {
+          global: { fetch: globalThis.KIDSSYNC_SIGNUP_FETCH },
           auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
         })
       : null;
@@ -14504,22 +14592,26 @@
     }
 
     function setAuthView(view) {
-      const selectedView = ["signup", "forgot", "update"].includes(view) ? view : "signin";
+      const selectedView = ["signup", "code", "forgot", "update"].includes(view) ? view : "signin";
+      if (webSignup && selectedView !== "code") clearSignupCode();
+      resetSignupEmailSuggestion();
       document.querySelectorAll("[data-auth-view]").forEach(button => {
         const active = button.dataset.authView === selectedView;
         button.classList.toggle("is-active", active);
         button.setAttribute("aria-selected", active);
       });
-      document.querySelector(".auth-tabs").hidden = selectedView === "forgot" || selectedView === "update";
+      document.querySelector(".auth-tabs").hidden = ["code", "forgot", "update"].includes(selectedView);
+      document.getElementById("continuePreview").hidden = previewRequiresSignup || ["code", "update"].includes(selectedView);
       document.getElementById("signInForm").hidden = selectedView !== "signin";
       document.getElementById("signUpForm").hidden = selectedView !== "signup";
+      document.getElementById("signupCodeForm").hidden = selectedView !== "code";
       document.getElementById("passwordResetRequestForm").hidden = selectedView !== "forgot";
       document.getElementById("passwordUpdateForm").hidden = selectedView !== "update";
       document.getElementById("signInError").textContent = "";
       document.getElementById("signUpError").textContent = "";
       document.getElementById("signUpError").classList.remove("is-success");
-      const headingKey = selectedView === "forgot" ? "auth.resetTitle" : selectedView === "update" ? "auth.updateTitle" : selectedView === "signup" ? "auth.signupTitle" : "auth.welcome";
-      const promptKey = selectedView === "forgot" ? "auth.resetPrompt" : selectedView === "update" ? "auth.updatePrompt" : (previewRequiresSignup ? "auth.previewCompletePrompt" : selectedView === "signup" ? "auth.signupPrompt" : "auth.prompt");
+      const headingKey = selectedView === "code" ? "auth.codeTitle" : selectedView === "forgot" ? "auth.resetTitle" : selectedView === "update" ? "auth.updateTitle" : selectedView === "signup" ? "auth.signupTitle" : "auth.welcome";
+      const promptKey = selectedView === "code" ? "auth.codePrompt" : selectedView === "forgot" ? "auth.resetPrompt" : selectedView === "update" ? "auth.updatePrompt" : (previewRequiresSignup ? "auth.previewCompletePrompt" : selectedView === "signup" ? "auth.signupPrompt" : "auth.prompt");
       const heading = document.getElementById("authHeading");
       const prompt = document.getElementById("authPrompt");
       heading.dataset.i18n = headingKey;
@@ -14961,12 +15053,12 @@
       document.getElementById("welcomeScreen").hidden = true;
       document.getElementById("appShell").hidden = true;
       document.getElementById("authScreen").hidden = false;
-      document.getElementById("continuePreview").hidden = previewRequiresSignup || view === "update";
       setAuthView(view);
       window.scrollTo({ top: 0, behavior: "auto" });
     }
 
     function showWelcomeScreen() {
+      if (webSignup) clearSignupCode();
       stopGuestPreviewTimer();
       document.getElementById("authScreen").hidden = true;
       document.getElementById("appShell").hidden = true;
@@ -15026,6 +15118,7 @@
         return;
       }
 
+      if (cloudClient && restoreSignupCode()) return;
       if (guestSessionActive()) {
         showGuestPreview();
       } else {
@@ -15082,10 +15175,234 @@
       }
     }
 
+    function resetSignupEmailSuggestion() {
+      const prompt = document.getElementById("signupEmailSuggestion");
+      prompt.hidden = true;
+      delete prompt.dataset.address;
+      delete prompt.dataset.keep;
+      document.getElementById("signupEmailProposed").textContent = "";
+    }
+
+    function checkSignupEmail(email) {
+      const prompt = document.getElementById("signupEmailSuggestion");
+      if (!/@(?:gmai\.com|gmial\.com|gmal\.com|gmail\.con)$/.test(email) || prompt.dataset.keep === email) return true;
+      prompt.dataset.address = email;
+      document.getElementById("signupEmailProposed").textContent = email.replace(/@[^@]+$/, "@gmail.com");
+      prompt.hidden = false;
+      document.getElementById("useSignupGmail").focus();
+      return false;
+    }
+
+    function chooseSignupEmail(useGmail) {
+      const field = document.getElementById("signUpEmail");
+      const prompt = document.getElementById("signupEmailSuggestion");
+      const { address } = prompt.dataset;
+      resetSignupEmailSuggestion();
+      // Neither choice sends mail. The user must review and submit the form again.
+      if (address && address === normalizeEmail(field.value)) {
+        if (useGmail) field.value = field.value.trim().replace(/@[^@]+$/, "@gmail.com");
+        else prompt.dataset.keep = address;
+      }
+      field.focus();
+    }
+
+    function setSignupBusy(busy) {
+      document.querySelectorAll("#backToWelcome, #continuePreview, .auth-tabs button, #signUpForm input, #signUpForm button, #signupCodeForm input, #signupCodeForm button")
+        .forEach(element => { element.disabled = busy; });
+    }
+
+    function renderSignupCode() {
+      if (!webSignup) return;
+      const { message, action, resendAt } = webSignup;
+      const seconds = Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
+      const resend = document.getElementById("resendSignupCode");
+      resend.disabled = Boolean(action || seconds);
+      resend.textContent = action === "resend" ? t("auth.resendingCode") :
+        seconds ? t("auth.resendIn", { seconds }) : t("auth.resendCode");
+      if (!seconds) clearInterval(webSignup.timer);
+      document.getElementById("verifySignupCode").textContent = t(action === "verify" ? "auth.verifyingCode" : "auth.verifyCode");
+      const status = document.getElementById("signupCodeStatus");
+      status.classList.toggle("is-success", message === "auth.resentCode");
+      const copy = message ? t(message) : "";
+      if (status.textContent !== copy) status.textContent = copy;
+      document.getElementById("signupCode").setAttribute("aria-invalid", String(["auth.codeFormat", "auth.codeExpired"].includes(message)));
+    }
+
+    // The one-hour receipt and its matching guest claim contain no password or code.
+    function readSignupReceipt() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(AUTH_SIGNUP_CODE_KEY));
+        const now = Date.now();
+        if (typeof saved?.email !== "string" || !/^[^\s@]+@[^\s@]+$/.test(saved.email) ||
+            !Number.isSafeInteger(saved.sentAt) || saved.sentAt > now || now - saved.sentAt >= SIGNUP_REMEMBER_MS) {
+          localStorage.removeItem(AUTH_SIGNUP_CODE_KEY);
+          localStorage.removeItem(AUTH_PENDING_GUEST_CLAIM_KEY);
+          return null;
+        }
+        const { email, sentAt } = saved;
+        const resendAt = Number.isSafeInteger(saved.resendAt) && saved.resendAt <= now + SIGNUP_RESEND_MS
+          ? Math.max(saved.resendAt, sentAt + SIGNUP_RESEND_MS) : sentAt + SIGNUP_RESEND_MS;
+        const claimGuest = localStorage.getItem(AUTH_PENDING_GUEST_CLAIM_KEY) === JSON.stringify({ email, sentAt });
+        return { email, sentAt, resendAt, claimGuest };
+      } catch { return null; }
+    }
+
+    function signupCanClaimGuest(email, pending) {
+      const saved = readSignupReceipt();
+      return Boolean(saved?.claimGuest && saved.email === email && (!pending || pending.sentAt === saved.sentAt));
+    }
+
+    function startSignupCountdown() {
+      clearInterval(webSignup.timer);
+      webSignup.timer = setInterval(renderSignupCode, 1000);
+    }
+
+    function rememberSignupCode(claimGuest) {
+      const sentAt = Date.now();
+      webSignup.sentAt = sentAt;
+      webSignup.resendAt = sentAt + SIGNUP_RESEND_MS;
+      startSignupCountdown();
+      try {
+        // A failed write must never pair this signup with an older guest claim.
+        localStorage.removeItem(AUTH_PENDING_GUEST_CLAIM_KEY);
+        localStorage.removeItem(AUTH_SIGNUP_CODE_KEY);
+        const receipt = JSON.stringify({ email: webSignup.email, sentAt });
+        localStorage.setItem(AUTH_SIGNUP_CODE_KEY, receipt);
+        if (claimGuest) localStorage.setItem(AUTH_PENDING_GUEST_CLAIM_KEY, receipt);
+      } catch { /* Verification can continue in memory, without transferring guest data. */ }
+    }
+
+    function backOffSignupResend() {
+      // A rejected resend did not issue a code. Only move the retry time.
+      webSignup.resendAt = Date.now() + SIGNUP_RESEND_MS;
+      startSignupCountdown();
+      const { email, sentAt, resendAt } = webSignup;
+      const saved = readSignupReceipt();
+      if (saved?.email !== email || saved.sentAt !== sentAt) return;
+      try {
+        localStorage.setItem(AUTH_SIGNUP_CODE_KEY, JSON.stringify({ email, sentAt, resendAt }));
+      } catch { /* The open form still enforces the cooldown. */ }
+    }
+
+    function clearSignupCode() {
+      if (!webSignup) return;
+      clearInterval(webSignup.timer);
+      try {
+        const saved = JSON.parse(localStorage.getItem(AUTH_SIGNUP_CODE_KEY));
+        if (saved?.email === webSignup.email && saved.sentAt === webSignup.sentAt) {
+          localStorage.removeItem(AUTH_SIGNUP_CODE_KEY);
+          localStorage.removeItem(AUTH_PENDING_GUEST_CLAIM_KEY);
+        }
+      } catch { /* Never block navigation on unavailable storage. */ }
+      webSignup = null;
+      document.getElementById("signupCode").value = "";
+      document.getElementById("signupCodeEmail").textContent = "";
+      setSignupBusy(false);
+    }
+
+    function openSignupCode(email, { saved, claimGuest = false } = {}) {
+      webSignup = { email, action: "", message: "" };
+      if (saved) {
+        webSignup.sentAt = saved.sentAt;
+        webSignup.resendAt = saved.resendAt;
+        startSignupCountdown();
+      } else rememberSignupCode(claimGuest);
+      document.getElementById("signupCodeEmail").textContent = email;
+      document.getElementById("signupCode").value = "";
+      showAuthScreen("code");
+      renderSignupCode();
+      document.getElementById("signupCode").focus();
+    }
+
+    function restoreSignupCode() {
+      const saved = readSignupReceipt();
+      if (!saved) return false;
+      openSignupCode(saved.email, { saved });
+      return true;
+    }
+
+    function exitSignupCode(view) {
+      if (!webSignup || webSignup.action) return;
+      const { email } = webSignup;
+      clearSignupCode();
+      setAuthView(view);
+      if (view === "forgot") {
+        const status = document.getElementById("passwordResetRequestStatus");
+        status.textContent = "";
+        status.classList.remove("is-success");
+      }
+      const field = document.getElementById(view === "signup" ? "signUpEmail" : view === "forgot" ? "passwordResetEmail" : "signInEmail");
+      field.value = email;
+      field.focus();
+    }
+
+    async function submitSignupCode(action) {
+      const pending = webSignup;
+      if (!pending || pending.action) return;
+      const resend = action === "resend";
+      if (resend && Date.now() < pending.resendAt) return;
+      const input = document.getElementById("signupCode");
+      const token = input.value.replace(/[\s-]/g, "");
+      if (!resend && !/^\d{8}$/.test(token)) {
+        pending.message = "auth.codeFormat";
+        renderSignupCode();
+        input.focus();
+        return;
+      }
+      pending.action = action;
+      pending.message = "";
+      setSignupBusy(true);
+      renderSignupCode();
+      try {
+        const { email } = pending;
+        const { data, error } = resend
+          ? await cloudClient.auth.resend({ type: "signup", email, options: { emailRedirectTo: location.origin + "/" } })
+          : await cloudClient.auth.verifyOtp({ email, token, type: "email" });
+        if (webSignup !== pending) return;
+        if (error) {
+          if (error.status === 429 || /rate_limit/.test(error.code)) {
+            pending.message = "auth.codeRate";
+            if (resend) backOffSignupResend();
+          } else if (!resend && (error.code === "otp_expired" || [400, 403, 422].includes(error.status))) {
+            pending.message = "auth.codeExpired";
+          } else pending.message = resend ? "auth.resendUnavailable" : "auth.codeUnavailable";
+          return;
+        }
+        if (resend) {
+          input.value = "";
+          pending.message = "auth.resentCode";
+          rememberSignupCode(signupCanClaimGuest(email, pending));
+          return;
+        }
+        const user = data?.session?.user;
+        if (!user?.id || user.id !== data.user?.id || normalizeEmail(user.email || "") !== email) {
+          pending.message = "auth.codeUnavailable";
+          return;
+        }
+        const claimGuest = signupCanClaimGuest(email, pending);
+        activateCloudAccount(user, { claimGuest });
+        clearSignupCode();
+        trackProductEvent("Account Created", { provider: "supabase" });
+        location.reload();
+      } catch {
+        // Never send verification details, the code or provider errors to diagnostics.
+        pending.message = resend ? "auth.resendUnavailable" : "auth.codeUnavailable";
+      } finally {
+        if (webSignup === pending) {
+          pending.action = "";
+          setSignupBusy(false);
+          renderSignupCode();
+          input.focus();
+          if (pending.message === "auth.codeExpired") input.select();
+        }
+      }
+    }
+
     async function handleSignUp(event) {
       event.preventDefault();
       const form = event.currentTarget;
       const submit = form.querySelector("button[type='submit']");
+      if (submit.disabled || webSignup) return;
       const error = document.getElementById("signUpError");
       const familyName = document.getElementById("signUpFamily").value.trim();
       const email = normalizeEmail(document.getElementById("signUpEmail").value);
@@ -15094,6 +15411,7 @@
       error.textContent = "";
       error.classList.remove("is-success");
 
+      if (!checkSignupEmail(email)) return;
       if (password !== confirmation) {
         error.textContent = t("auth.mismatch");
         return;
@@ -15104,16 +15422,17 @@
         return;
       }
 
-      submit.disabled = true;
+      setSignupBusy(true);
       submit.textContent = t("auth.creating");
-      const profile = loadFamilyProfile();
       try {
-        localStorage.setItem(AUTH_PENDING_GUEST_CLAIM_KEY, email);
+        const profile = loadFamilyProfile();
         const { data, error: authError } = await cloudClient.auth.signUp({
           email,
           password,
           options: {
+            emailRedirectTo: location.origin + "/",
             data: {
+              kidssync_signup_code: "v1",
               family_name: familyName,
               profile_name: profile.name,
               profile_icon: profile.icon,
@@ -15121,14 +15440,20 @@
             }
           }
         });
-        if (authError || !data.user) {
-          localStorage.removeItem(AUTH_PENDING_GUEST_CLAIM_KEY);
+        const existing = ["user_already_exists", "email_exists"].includes(authError?.code) ||
+          /already registered|already exists/i.test(authError?.message || "");
+        if (!existing && (authError || !data?.user)) {
           error.textContent = cloudAuthMessage(authError);
           return;
         }
-        if (!data.session) {
-          error.textContent = t("auth.checkEmail");
-          error.classList.add("is-success");
+        if (!data?.session || existing) {
+          // Supabase may mask an existing account with an empty identities list.
+          // Keep the same prompt, but never attach guest data to that account.
+          const identities = data?.user?.identities;
+          const claimGuest = !existing && (!Array.isArray(identities) || identities.length > 0);
+          document.getElementById("signUpPassword").value = "";
+          document.getElementById("signUpConfirm").value = "";
+          openSignupCode(email, { claimGuest });
           return;
         }
         activateCloudAccount(data.user, { familyName, claimGuest: true });
@@ -15138,7 +15463,9 @@
         reportClientError(authError, "sign-up");
         error.textContent = cloudAuthMessage(authError);
       } finally {
-        submit.disabled = false;
+        setSignupBusy(false);
+        renderSignupCode();
+        if (webSignup) document.getElementById("signupCode").focus();
         submit.textContent = t("auth.submitCreate");
       }
     }
@@ -15533,6 +15860,7 @@
       updateTripDateSummary();
       window.KidsSyncExperience?.localize();
       window.KidsSyncQuick?.localize();
+      renderSignupCode();
     }
 
     function setLanguage(language) {
@@ -16569,8 +16897,8 @@
           return;
         }
 
-        const pendingClaimEmail = normalizeEmail(localStorage.getItem(AUTH_PENDING_GUEST_CLAIM_KEY) || "");
-        const shouldClaimGuest = pendingClaimEmail && pendingClaimEmail === normalizeEmail(session.user.email || "");
+        const shouldClaimGuest = signupCanClaimGuest(normalizeEmail(session.user.email || ""), webSignup);
+        if (webSignup) clearSignupCode();
         if (!activeAccount || activeAccount.id !== session.user.id || activeAccount.provider !== "supabase") {
           activateCloudAccount(session.user, { claimGuest: Boolean(shouldClaimGuest) });
           handleIPhoneSignupReturn(session, true);
@@ -22155,6 +22483,20 @@
     document.getElementById("welcomeSignIn").addEventListener("click", () => showAuthScreen("signin"));
     document.getElementById("signInForm").addEventListener("submit", handleSignIn);
     document.getElementById("signUpForm").addEventListener("submit", handleSignUp);
+    document.getElementById("signUpEmail").addEventListener("input", resetSignupEmailSuggestion);
+    document.getElementById("useSignupGmail").addEventListener("click", () => chooseSignupEmail(true));
+    document.getElementById("keepSignupEmail").addEventListener("click", () => chooseSignupEmail(false));
+    document.getElementById("signupCodeForm").addEventListener("submit", event => {
+      event.preventDefault();
+      submitSignupCode("verify");
+    });
+    document.getElementById("signupCode").addEventListener("input", () => {
+      if (webSignup) { webSignup.message = ""; renderSignupCode(); }
+    });
+    document.getElementById("resendSignupCode").addEventListener("click", () => submitSignupCode("resend"));
+    document.getElementById("changeSignupEmail").addEventListener("click", () => exitSignupCode("signup"));
+    document.getElementById("signupCodeSignIn").addEventListener("click", () => exitSignupCode("signin"));
+    document.getElementById("signupCodeForgot").addEventListener("click", () => exitSignupCode("forgot"));
     document.getElementById("passwordResetRequestForm").addEventListener("submit", handlePasswordResetRequest);
     document.getElementById("passwordUpdateForm").addEventListener("submit", handlePasswordUpdate);
     document.getElementById("forgotPassword").addEventListener("click", () => {

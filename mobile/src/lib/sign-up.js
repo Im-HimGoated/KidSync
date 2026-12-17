@@ -1,4 +1,5 @@
 const { validateSignIn, signInErrorKey } = require('./sign-in');
+const redirect = 'https://kid-sync-delta.vercel.app/';
 
 // Match the website's minimum; the server remains authoritative for password policy.
 function validateSignUp(email, password, confirmation) {
@@ -15,14 +16,16 @@ async function createAccount(client, email, password, confirmation, fromExpoGo =
     error.code = 'INVALID_FIELDS';
     throw error;
   }
-  const options = { emailRedirectTo: 'https://kid-sync-delta.vercel.app/' };
-  if (fromExpoGo === true) options.data = { kidssync_signup_client: 'expo-go' };
+  // This marker selects a template only. Older signup clients still get links.
+  const options = { emailRedirectTo: redirect, data: { kidssync_signup_code: 'v1' } };
+  if (fromExpoGo === true) options.data.kidssync_signup_client = 'expo-go';
   const { data, error } = await client.auth.signUp({ email: email.trim(), password, options });
   if (error) throw error;
   if (!data?.user) throw new Error('Account creation did not complete');
   // No session means verification is still required, including privacy-preserving
   // responses for an existing email. Never claim that the user is signed in.
   const result = { status: data.session ? 'signedIn' : 'confirmation', email: email.trim() };
+  if (!data.session) result.usesSignupCode = true;
   if (!data.session && Array.isArray(data.user.identities) && !data.user.identities.length) {
     result.automaticSignIn = false;
   }
@@ -37,4 +40,32 @@ function signUpErrorKey(error) {
   return signInErrorKey(error);
 }
 
-module.exports = { validateSignUp, createAccount, signUpErrorKey };
+async function verifySignupCode(client, address, code) {
+  const email = address.trim().toLowerCase();
+  if (validateSignIn(email, '').email || typeof code !== 'string' || !/^\d{8}$/.test(code)) {
+    throw Object.assign(new Error('Invalid email or code format'), { code: 'invalid_signup_code' });
+  }
+  const { data, error } = await client.auth.verifyOtp({ email, token: code, type: 'email' });
+  if (error) throw error;
+  const account = data?.session?.user;
+  if (!account?.id || account.email?.toLowerCase() !== email) throw new Error('Signup verification incomplete');
+}
+
+async function resendSignupCode(client, address) {
+  const email = address.trim().toLowerCase();
+  if (validateSignIn(email, '').email) throw new Error('Invalid email');
+  const { error } = await client.auth.resend({ type: 'signup', email, options: { emailRedirectTo: redirect } });
+  if (error) throw error;
+}
+
+function signupCodeErrorKey(error, resend = false) {
+  const key = signInErrorKey(error);
+  if (key === 'rateLimited' || key === 'connectionFailed') return key;
+  if (resend) return 'resendFailed';
+  if (error?.code === 'otp_expired') return 'codeExpired';
+  if (error?.code === 'invalid_signup_code' || error?.code === 'invalid_credentials'
+    || error?.status === 403 || error?.status === 400) return 'codeInvalid';
+  return 'codeFailed';
+}
+
+module.exports = { validateSignUp, createAccount, signUpErrorKey, verifySignupCode, resendSignupCode, signupCodeErrorKey };

@@ -28,7 +28,8 @@ function createPendingSignupStore(storage, now = Date.now) {
     const currentTime = now();
     if (record && typeof record.email === 'string' && record.email === normalizeEmail(record.email)
       && Number.isSafeInteger(record.expiresAt) && record.expiresAt > currentTime
-      && record.expiresAt <= currentTime + TTL_MS && Object.keys(record).length === 2) {
+      && record.expiresAt <= currentTime + TTL_MS && (Object.keys(record).length === 2
+        || (record.method === 'code' && Object.keys(record).length === 3))) {
       return record;
     }
     await storage.removeItem(STORAGE_KEY);
@@ -36,10 +37,11 @@ function createPendingSignupStore(storage, now = Date.now) {
   }
 
   return {
-    remember(value) {
+    remember(value, method) {
       const email = normalizeEmail(value);
       if (!email) return Promise.reject(new Error('A valid signup email is required'));
       const record = { email, expiresAt: now() + TTL_MS };
+      if (method === 'code') record.method = 'code';
       return enqueue(async () => {
         await storage.setItem(STORAGE_KEY, JSON.stringify(record));
         return record;
@@ -54,7 +56,7 @@ function createPendingSignupStore(storage, now = Date.now) {
         if (!unconditional) {
           const email = typeof expected === 'string' ? expected : expected?.email;
           if (normalizeEmail(email) !== record.email) return false;
-          if (typeof expected !== 'string' && expected.expiresAt !== record.expiresAt) return false;
+          if (typeof expected !== 'string' && (expected.expiresAt !== record.expiresAt || expected.method !== record.method)) return false;
         }
         await storage.removeItem(STORAGE_KEY);
         return true;
