@@ -317,6 +317,27 @@ test('changing the address clears the pending confirmation and preserves unsaved
   assert.equal(f.activated.length, 0);
 });
 
+test('restart after deletion keeps the email but makes a fresh signup instead of resending to a deleted account', async () => {
+  const f = fixture();
+  await f.start();
+  f.get('signupCode').value = '00009999';
+  f.env.exitSignupCode('signup');
+  assert.equal(f.get('signUpEmail').value, email);
+  assert.equal(f.get('signUpPassword').value, '');
+  assert.equal(f.get('signUpConfirm').value, '');
+  assert.equal(f.get('signupCode').value, '');
+  assert.equal(f.calls.length, 1);
+  f.get('signUpPassword').value = f.get('signUpConfirm').value = 'new-fictional-password';
+  await f.start();
+  assert.deepEqual(f.calls.map(call => call[0]), ['signup', 'signup']);
+  assert.equal(f.calls[1][1].email, email);
+  assert.equal(f.calls[1][1].options.data.kidssync_signup_code, 'v1');
+  await f.verify('00008888');
+  assert.equal(f.activated.length, 1);
+  assert.match(html, /"auth.changeSignupEmail": "Change email or restart"/);
+  assert.match(html, /"auth.changeSignupEmail": "更改邮箱或重新注册"/);
+});
+
 test('masked existing accounts have the same neutral prompt, no pending guest migration and a password sign-in exit', async () => {
   for (const response of [{ error: { code: 'user_already_exists' } }, { data: { user: { identities: [] } } }]) {
     const f = fixture({ signUp: async () => response });

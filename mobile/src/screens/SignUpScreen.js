@@ -28,14 +28,15 @@ export const signUpCopy = {
     signupDisabled: 'Account creation is currently unavailable. Please try again later.',
     rateLimited: 'Too many attempts. Please wait a little and try again.', connectionFailed: 'Could not connect. Check your internet connection and try again.',
     authFailed: 'Could not create your account. Please try again.',
-    codeHeading: 'Enter your code', codeIntro: 'If your email needs confirmation, check this inbox and spam for a code.',
+    codeHeading: 'Enter your code', codeIntro: 'Check your inbox and Spam for “Confirm your KidsSync email”.',
     codeLabel: 'Confirmation code', codeHint: '8-digit code from email',
     codeFormat: 'Enter the 8-digit code from your email.', codeInvalid: 'That code is incorrect or expired. Try the latest code or request another.',
     codeExpired: 'That code is incorrect or expired. Try the latest code or request another.', codeFailed: 'Couldn’t verify this code. Please try again.',
     verifyCode: 'Verify and open Calendar', verifying: 'Verifying…',
     resendCode: 'Send a new code', resendWait: 'Resend in {seconds}s', resending: 'Sending…',
     resent: 'If another code arrives, use the latest one.', resendFailed: 'Couldn’t send a new code. Please try again.',
-    codeHelp: 'Already confirmed your email? Sign in with your password instead.',
+    codeHelp: 'Deleted your account? Restart signup with the same email. Already confirmed? Sign in below.',
+    restartSignup: 'Change email or restart',
     checkEmail: 'Check your email', confirmationIntro: 'Open the confirmation link in your email, then come back to KidsSync.',
     nativeConfirmationIntro: 'Confirm your email, then return to KidsSync. This screen will check your confirmation and open Calendar.',
     expoConfirmationIntro: 'Confirm your email and tap Open Expo Go if prompted. If the project list appears, choose KidsSync. This screen will check your confirmation and open Calendar.',
@@ -59,14 +60,15 @@ export const signUpCopy = {
     signupDisabled: '暂时无法创建账户，请稍后重试。',
     rateLimited: '尝试次数过多，请稍后重试。', connectionFailed: '无法连接，请检查网络后重试。',
     authFailed: '无法创建账户，请重试。',
-    codeHeading: '输入验证码', codeIntro: '如果邮箱尚未验证，请在收件箱和垃圾邮件中查找验证码。',
+    codeHeading: '输入验证码', codeIntro: '请在收件箱和垃圾邮件中搜索“Confirm your KidsSync email”。',
     codeLabel: '邮箱验证码', codeHint: '邮件中的 8 位数字验证码',
     codeFormat: '请输入邮件中的 8 位数字验证码。', codeInvalid: '验证码不正确或已过期。请使用最新的验证码或重新发送。',
     codeExpired: '验证码不正确或已过期。请使用最新的验证码或重新发送。', codeFailed: '暂时无法验证，请重试。',
     verifyCode: '验证并打开日历', verifying: '正在验证…',
     resendCode: '重新发送验证码', resendWait: '{seconds} 秒后可重新发送', resending: '正在发送…',
     resent: '如收到新验证码，请使用最新的验证码。', resendFailed: '暂时无法重新发送验证码，请重试。',
-    codeHelp: '邮箱已验证？请直接使用密码登录。',
+    codeHelp: '如果已删除账户，请用原邮箱重新注册。邮箱已验证？请在下方登录。',
+    restartSignup: '更改邮箱或重新注册',
     checkEmail: '请查收邮件', confirmationIntro: '打开邮件中的确认链接，然后回到 KidsSync。',
     nativeConfirmationIntro: '确认邮箱后回到 KidsSync。此页面将检查确认状态，然后打开日历。',
     expoConfirmationIntro: '确认邮箱后，如有提示，请轻点“打开 Expo Go”。如果出现项目列表，请选择 KidsSync。此页面将检查确认状态，然后打开日历。',
@@ -94,6 +96,9 @@ export default function SignUpScreen({ language, email, fromExpoGo, onEmailChang
   const [usesCode, setUsesCode] = useState(!!initialCodeEmail);
   const [code, setCode] = useState(''), [codeNotice, setCodeNotice] = useState('');
   const codeRef = useRef(null), codeRecipient = useRef(null);
+  // An address can be reused after deletion. Ignore taps queued by the old code screen.
+  const signupGeneration = useRef(0);
+  const generation = signupGeneration.current;
   const resendAfter = useRef(initialCodeEmail && Number.isSafeInteger(initialCodeSentAt)
     && initialCodeSentAt >= 0 && initialCodeSentAt <= Date.now() ? initialCodeSentAt + resendWaitMs : 0);
   const [resending, setResending] = useState(false);
@@ -206,6 +211,7 @@ export default function SignUpScreen({ language, email, fromExpoGo, onEmailChang
   }
 
   function discardPending() {
+    signupGeneration.current++;
     codeRecipient.current = null;
     pendingCheck.current?.cancel();
     if (confirmationEmail) onDiscardPending?.(confirmationEmail);
@@ -214,7 +220,7 @@ export default function SignUpScreen({ language, email, fromExpoGo, onEmailChang
   }
 
   async function verifyCode() {
-    if (busy || submitting.current || codeRecipient.current !== confirmationEmail) return;
+    if (busy || submitting.current || generation !== signupGeneration.current || codeRecipient.current !== confirmationEmail) return;
     if (!/^\d{8}$/.test(code)) {
       setCodeNotice('codeFormat');
       codeRef.current?.focus();
@@ -237,7 +243,7 @@ export default function SignUpScreen({ language, email, fromExpoGo, onEmailChang
   }
 
   async function resendCode() {
-    if (busy || submitting.current || codeRecipient.current !== confirmationEmail || Date.now() < resendAfter.current) return;
+    if (busy || submitting.current || generation !== signupGeneration.current || codeRecipient.current !== confirmationEmail || Date.now() < resendAfter.current) return;
     if (suggestion) { showEmailChoice(); return; }
     submitting.current = true;
     setResending(true); setCodeNotice('');
@@ -258,10 +264,11 @@ export default function SignUpScreen({ language, email, fromExpoGo, onEmailChang
   }
 
   function leaveCodeForm(changeAddress) {
-    if (busy || submitting.current || codeRecipient.current !== confirmationEmail) return;
+    if (busy || submitting.current || generation !== signupGeneration.current || codeRecipient.current !== confirmationEmail) return;
     if (changeAddress) {
       discardPending();
-      editEmail('');
+      editEmail(confirmationEmail);
+      scroll.current?.scrollTo({ y: 0, animated: false });
     } else {
       codeRecipient.current = null;
       setCode('');
@@ -304,7 +311,7 @@ export default function SignUpScreen({ language, email, fromExpoGo, onEmailChang
       <Text style={styles.secondary}>{t.codeHelp}</Text>
       <View style={styles.returning}>
         <Pressable accessibilityRole="button" disabled={busy} onPress={() => leaveCodeForm(false)} style={styles.textButton}><Text style={styles.link}>{t.passwordSignIn}</Text></Pressable>
-        <Pressable accessibilityRole="button" disabled={busy} onPress={() => leaveCodeForm(true)} style={styles.textButton}><Text style={styles.link}>{t.changeEmail}</Text></Pressable>
+        <Pressable accessibilityRole="button" disabled={busy} onPress={() => leaveCodeForm(true)} style={styles.textButton}><Text style={styles.link}>{t.restartSignup}</Text></Pressable>
       </View>
     </View>;
   }

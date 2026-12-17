@@ -97,7 +97,7 @@ for (const fromExpoGo of [false, true]) test(`a fresh ${fromExpoGo ? 'Expo Go' :
   const app = mount(t, { fromExpoGo, onVerifySignupCode: verify, onConfirmSignIn: signIn });
   await app.create();
   assert.ok(app.has(address));
-  assert.ok(app.has('Already confirmed your email? Sign in with your password instead.'));
+  assert.ok(app.has('Deleted your account? Restart signup with the same email. Already confirmed? Sign in below.'));
   assert.ok(!app.button('I’ve confirmed my email — sign in'));
   assert.equal(app.field('Password'), null);
   assert.ok(!app.cells.some(cell => cell.value === 'example-pass-123'));
@@ -222,7 +222,8 @@ test('both locales explain wrong or expired codes and verification throttling al
 test('restoring a code screen uses the pending email for Chinese password fallback', async t => {
   const signIn = t.mock.fn(), resend = t.mock.fn();
   const app = mount(t, { language: 'zh', email: 'other@example.test', initialCodeEmail: address, onSignIn: signIn, onResendSignupCode: resend });
-  assert.ok(app.has('邮箱已验证？请直接使用密码登录。'));
+  assert.ok(app.has('如果已删除账户，请用原邮箱重新注册。邮箱已验证？请在下方登录。'));
+  assert.ok(app.button('更改邮箱或重新注册'));
   assert.equal(app.field('邮箱验证码').placeholder, '邮件中的 8 位数字验证码');
   app.field('邮箱验证码').onChangeText('000013');
   await app.button('验证并打开日历').onPress();
@@ -242,13 +243,37 @@ test('switching email clears the pending address, digits and stale button handle
   const app = mount(t, { initialCodeEmail: address, onDiscardPending: discard, onVerifySignupCode: verify, onResendSignupCode: resend });
   app.field(codeLabel).onChangeText('00143466');
   const send = app.button('Send a new code').onPress, submit = app.button(confirmLabel).onPress;
-  app.button('Use a different email').onPress();
+  app.button('Change email or restart').onPress();
   assert.deepEqual(discard.mock.calls[0].arguments, [address]);
   assert.equal(app.field(codeLabel), null);
-  assert.equal(app.field('Email address').value, '');
+  assert.equal(app.field('Email address').value, address);
+  app.field('Email address').onChangeText('changed@example.test');
+  assert.equal(app.field('Email address').value, 'changed@example.test');
   assert.equal(app.field('Password').value, '');
   await send(); await submit();
   assert.equal(resend.mock.callCount() + verify.mock.callCount(), 0);
+});
+
+test('restarting signup with the same email submits a fresh registration and retires the old controls', async t => {
+  const create = t.mock.fn(async () => ({ email: address, status: 'confirmation', usesSignupCode: true }));
+  const verify = t.mock.fn(async () => 'signedIn'), resend = t.mock.fn();
+  const app = mount(t, { initialCodeEmail: address, onCreateAccount: create, onVerifySignupCode: verify, onResendSignupCode: resend });
+  app.field(codeLabel).onChangeText('00009999');
+  const restart = app.button('Change email or restart').onPress;
+  const oldVerify = app.button(confirmLabel).onPress, oldResend = app.button('Send a new code').onPress;
+  restart();
+  assert.equal(app.field('Email address').value, address);
+  assert.equal(app.field('Password').value, '');
+  assert.equal(create.mock.callCount() + resend.mock.callCount(), 0);
+  await app.create();
+  assert.equal(create.mock.callCount(), 1);
+  assert.equal(app.field(codeLabel).value, '');
+  t.mock.timers.tick(61000);
+  await oldVerify(); await oldResend(); restart();
+  assert.equal(verify.mock.callCount() + resend.mock.callCount(), 0);
+  app.field(codeLabel).onChangeText('00008888');
+  await app.button(confirmLabel).onPress();
+  assert.deepEqual(verify.mock.calls[0].arguments, [address, '00008888']);
 });
 
 test('an older link-only response still offers its existing manual sign-in action', async t => {
