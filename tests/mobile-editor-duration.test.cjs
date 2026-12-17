@@ -47,7 +47,7 @@ try {
   Module._load = function (request, parent) {
     if (parent?.filename === filename) {
       if (request === 'react') return hooks;
-      if (request === 'react-native') return { View: 'View', Text: 'Text', Pressable: 'Pressable', ScrollView: 'ScrollView', Switch: 'Switch', StyleSheet: { create: value => value } };
+      if (request === 'react-native') return { Keyboard: { dismiss() {} }, useWindowDimensions: () => ({ width: 390, height: 844 }), View: 'View', Text: 'Text', Pressable: 'Pressable', ScrollView: 'ScrollView', Switch: 'Switch', StyleSheet: { create: value => value } };
       if (request === 'lucide-react-native') return new Proxy({}, { get: (_object, key) => key === '__esModule' ? false : String(key) });
       if (request === './ui') return { Button: 'Button', Field: 'Field' };
       if (request === '../ui/AppearanceContext') return { useAppearance: () => theme.createTheme({ mode: 'light' }) };
@@ -103,7 +103,16 @@ function mount(props = {}) {
     duration: value => choices('Event length').onChange(value),
     shortcut: value => choices('Event shortcuts').onChange(value),
     option: (label, value) => choices(label).onChange(value),
-    save() { return find(render(), item => item.type === 'Button' && item.props.children === 'Save activity').props.onPress(); },
+    save() {
+      for (let i = 0; i < 4; i++) {
+        const tree = render();
+        const save = find(tree, node => node.type === 'Button' && node.props.children === 'Save activity');
+        if (save) return save.props.onPress();
+        const progress = find(tree, node => node.props?.accessibilityRole === 'progressbar').props.accessibilityValue.now;
+        find(tree, node => node.type === 'Button' && node.props.children === 'Next').props.onPress();
+        if (find(render(), node => node.props?.accessibilityRole === 'progressbar').props.accessibilityValue.now === progress) return;
+      }
+    },
   };
 }
 const activity = extra => ({ id: 'existing', title: 'Evening plan', child: '__family__', eventType: 'activity',
@@ -290,7 +299,8 @@ test('an invalid Icon hidden in Event options is revealed only after its input a
   editor.change('Icon', ''); editor.toggleOptions(); oldIcon.inputRef(null);
   assert.equal(find(editor.render(), item => item.type === 'Field' && item.props.label === 'Icon'), null);
   await editor.save(); editor.render(); flushFrames();
-  assert.equal(editor.submitted.length, 0); assert.deepEqual(calls, [], 'Hidden input coordinates must not cause an early jump');
+  assert.equal(editor.submitted.length, 0); assert.ok(calls.every(call => call[0] === 'scroll' && call[1] === 0), 'Step navigation can reset the scroll, but must not jump to a hidden input');
+  calls.length = 0;
   const icon = editor.field('Icon');
   assert.ok(icon.error); icon.inputRef({ focus: () => calls.push(['focus']) });
   icon.onLayout({ nativeEvent: { layout: { y: 720 } } }); flushFrames();

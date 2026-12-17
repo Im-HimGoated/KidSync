@@ -1,14 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Pressable, ScrollView, StyleSheet, Switch, Text, View
+  AppState, Keyboard, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions
 } from 'react-native';
 import {
-  Bell, CalendarDays, Clock3, Copy, Flag, MapPin, NotebookPen, Package,
+  Bell, CalendarDays, Check, Clock3, Copy, Flag, MapPin, NotebookPen, Package,
   Pencil, Repeat2, Trash2, UserRound, Users
 } from 'lucide-react-native';
 import calendar from '../lib/calendar';
 import model from './model';
 import options from './event-options';
+import recommendedTimes from './recommended-times';
 import { Button, Field } from './ui';
 import { useAppearance } from '../ui/AppearanceContext';
 
@@ -20,6 +21,15 @@ function useEditorStyles() {
 
 const COPY = {
   en: {
+    steps: ['Activity', 'Date & time', 'Details', 'Review'], next: 'Next', back: 'Back',
+    stepCount: 'Step {step} of 4', stepHints: ['Start with a name and who’s going.', 'Choose when this activity happens.', 'Add a location, responsible adult, and anything to bring.', 'Check your plan. Nothing is saved until you tap Save activity.'],
+    editSection: 'Edit',
+    recommended: 'Recommended times', recommendationScope: 'Based on this date in this calendar. Tap a time to use it.',
+    recommendationRepeat: 'Repeating dates need a separate check.', recommendationApplied: 'Time updated. Review your plan before saving.',
+    recommendationChanged: 'Availability changed. Choose an updated time.', recommendationEmpty: 'No matching times between 7 AM and 10 PM. You can still enter a time.',
+    recommendationMinutes: '{count} min', recommendationDate: 'Choose a date to see suggested times.',
+    recommendationTime: 'Enter valid start and end times to see suggestions.', recommendationMultiDay: 'Use manual times for multi-day plans.',
+    recommendationPeople: 'Choose who’s going to see suggested times.', recommendationPast: 'For past dates, enter your time manually.', recommendationUnavailable: 'Suggested times are unavailable. You can enter a time manually.',
     title: 'Activity title', titleHint: 'For example, soccer practice', person: 'Who’s going?', family: 'Everyone',
     date: 'Start date', endDate: 'End date (optional)', dateHint: 'YYYY-MM-DD', allDay: 'All day', start: 'Starts', end: 'Ends',
     timeHint: 'Use 24-hour times, for example 15:30.', location: 'Location', placeHint: 'Address or place name',
@@ -53,6 +63,15 @@ const COPY = {
     }
   },
   zh: {
+    steps: ['活动', '日期与时间', '详情', '核对'], next: '下一步', back: '上一步',
+    stepCount: '第 {step} 步，共 4 步', stepHints: ['先填写活动名称并选择参与家人。', '选择活动日期与时间。', '补充地点、负责人及需要携带的物品。', '请核对安排。点击“保存活动”后才会保存。'],
+    editSection: '修改',
+    recommended: '推荐时段', recommendationScope: '根据此日历中当天的安排提供建议，点击时段即可使用。',
+    recommendationRepeat: '重复活动的其他日期仍需单独核对。', recommendationApplied: '时间已更新，保存前请核对安排。',
+    recommendationChanged: '空闲时间已更改，请选择更新后的时段。', recommendationEmpty: '早上 7 点至晚上 10 点没有符合条件的时段，仍可手动输入时间。',
+    recommendationMinutes: '{count} 分钟', recommendationDate: '请选择日期以查看推荐时段。',
+    recommendationTime: '请输入有效的开始和结束时间以查看推荐时段。', recommendationMultiDay: '多日活动请手动设置时间。',
+    recommendationPeople: '请选择参与家人以查看推荐时段。', recommendationPast: '过去日期的活动请手动输入时间。', recommendationUnavailable: '暂时无法推荐时段，你仍可手动输入时间。',
     title: '活动标题', titleHint: '例如：足球练习', person: '参与家人', family: '所有人',
     date: '开始日期', endDate: '结束日期（可选）', dateHint: 'YYYY-MM-DD', allDay: '全天', start: '开始时间', end: '结束时间',
     timeHint: '请使用 24 小时制，例如 15:30。', location: '地点', placeHint: '地址或地点名称',
@@ -140,9 +159,14 @@ export function ActivityEditor(props) {
 
 function EditorBody({ event = null, date, initialDraft, copyDraft, kids = [], events = [], preferences, language = 'en', busy, disabled = false, error, onSave, onCancel, onDirtyChange, scope }) {
   const { colors, s } = useEditorStyles();
+  const { height } = useWindowDimensions();
   const t = COPY[language] || COPY.en;
   const extra = optionCopy[language] || optionCopy.en;
   const [optionsOpen, setOptionsOpen] = useState(false);
+  const [step, setStep] = useState(0);
+  const wizard = !event;
+  const [recommendationVersion, setRecommendationVersion] = useState(0);
+  const [recommendationNotice, setRecommendationNotice] = useState('');
   const [form, setForm] = useState(() => {
     const seed = !event && initialDraft && typeof initialDraft === 'object' && !Array.isArray(initialDraft) ? initialDraft : null;
     const seededDate = typeof seed?.startDate === 'string' && Number.isFinite(calendar.parseDateKey(seed.startDate).getTime()) ? seed.startDate : date;
@@ -165,6 +189,8 @@ function EditorBody({ event = null, date, initialDraft, copyDraft, kids = [], ev
   const active = useRef(true), request = useRef(false), scroll = useRef(null);
   const inputs = useRef({}), positions = useRef({}), pendingError = useRef(null);
   const readOnly = readOnlyEvent(event), locked = !!busy || saving || readOnly || disabled;
+  const recommendationInput = useRef(null);
+  recommendationInput.current = { form, events, kids, originalId: event?.id, locked, wizard, step };
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   useEffect(() => { onDirtyChange?.(model.eventFormChanged(initialForm.current, form)); }, [form, onDirtyChange]);
 
@@ -179,6 +205,24 @@ function EditorBody({ event = null, date, initialDraft, copyDraft, kids = [], ev
   const reminderOptions = [{ value: 'none', label: t.noReminder }, { value: '0', label: t.atStart }, { value: '10', label: t.before10 }, { value: '30', label: t.before30 }];
   const currentReminder = reminderKey(form.reminderMinutes);
   if (!reminderOptions.some(option => option.value === currentReminder)) reminderOptions.push({ value: currentReminder, label: language === 'zh' ? `提前 ${currentReminder} 分钟` : `${currentReminder} min before` });
+  const recommendations = useMemo(() => recommendedTimes.recommendTimes({ form, events, kids, originalId: event?.id }),
+    [form, events, kids, event?.id, recommendationVersion, step]);
+  useEffect(() => {
+    if (!wizard || step !== 1) return;
+    const refresh = () => setRecommendationVersion(value => value + 1);
+    const timer = setInterval(refresh, 60000);
+    timer?.unref?.();
+    const subscription = AppState?.addEventListener?.('change', state => { if (state === 'active') refresh(); });
+    return () => { clearInterval(timer); subscription?.remove(); };
+  }, [wizard, step]);
+  const recommendationContext = recommendations.duration ? [
+    calendar.parseDateKey(form.date).toLocaleDateString(language === 'zh' ? 'zh-CN' : 'en-US', { month: 'short', day: 'numeric' }),
+    t.recommendationMinutes.replace('{count}', recommendations.duration),
+    recommendations.people?.map(name => name === '__family__' ? t.family : name).join(', '),
+  ].filter(Boolean).join(' · ') : '';
+  const recommendationReason = ({ date: t.recommendationDate, time: t.recommendationTime, people: t.recommendationPeople,
+    multiDay: t.recommendationMultiDay, past: t.recommendationPast, full: t.recommendationEmpty })[recommendations.reason] || t.recommendationUnavailable;
+
   const fieldError = key => errors[key] ? t.errors[errors[key]] || extra[errors[key]] || t.validation : '';
   const position = key => layout => {
     positions.current[key] = layout.nativeEvent.layout.y;
@@ -197,11 +241,46 @@ function EditorBody({ event = null, date, initialDraft, copyDraft, kids = [], ev
     else reveal();
   }
 
+  function fieldStep(key) {
+    if (['title', 'child'].includes(key)) return 0;
+    if (['date', 'endDate', 'start', 'end', 'recurrence', 'repeatInterval', 'repeatDays', 'repeatUntil'].includes(key)) return 1;
+    return 2;
+  }
+
+  function goStep(value) {
+    if (locked) return;
+    Keyboard.dismiss();
+    pendingError.current = null;
+    setStep(value);
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }
+
+  function nextStep() {
+    if (locked || step >= 3) return;
+    let checked;
+    try { checked = model.buildCalendarEvent(event, form, kids, preferences); }
+    catch { checked = { errors: { event: 'eventReadOnly' } }; }
+    const relevant = Object.fromEntries(Object.entries(checked.errors || {}).filter(([key]) => step === 2 || fieldStep(key) === step));
+    setErrors(relevant);
+    if (Object.keys(relevant).length) {
+      if (eventOptions.some(key => relevant[key])) setOptionsOpen(true);
+      revealError(relevant);
+      return;
+    }
+    goStep(step + 1);
+  }
+
   function revealError(nextErrors) {
     const first = ['title', 'child', 'date', 'endDate', 'start', 'end', 'location', 'responsible', 'items', 'notes',
       'importance', 'reminderMinutes', 'recurrence', 'repeatInterval', 'repeatDays', 'repeatUntil',
       ...eventOptions].find(key => nextErrors[key]);
     pendingError.current = first || null;
+    if (wizard && first && fieldStep(first) !== step) {
+      Keyboard.dismiss();
+      setStep(fieldStep(first));
+      scroll.current?.scrollTo({ y: 0, animated: false });
+      return;
+    }
     // A newly opened More options section must finish layout before scrolling.
     if (first && (!eventOptions.includes(first) || optionsOpen)) revealField(first);
   }
@@ -209,6 +288,7 @@ function EditorBody({ event = null, date, initialDraft, copyDraft, kids = [], ev
   function change(key, value) {
     if (locked) return;
     pendingError.current = null;
+    setRecommendationNotice('');
     delete templateValues.current[key];
     if (['endDate', 'eventType'].includes(key)) generatedEndDate.current = null;
     touched.current.add(key);
@@ -260,6 +340,21 @@ function EditorBody({ event = null, date, initialDraft, copyDraft, kids = [], ev
     }
   }
 
+  function applyRecommendedTime(slot) {
+    const latest = recommendationInput.current;
+    if (latest.locked || !latest.wizard || latest.step !== 1) return;
+    const fresh = recommendedTimes.recommendTimes(latest);
+    if (!fresh.slots.some(value => value.date === slot.date && value.start === slot.start && value.end === slot.end)) {
+      setRecommendationVersion(value => value + 1);
+      setRecommendationNotice('changed');
+      return;
+    }
+    Keyboard.dismiss();
+    change('start', slot.start); change('end', slot.end);
+    generatedEndDate.current = null;
+    setRecommendationNotice('applied');
+  }
+
   function toggleAttendee(name) {
     const selected = form.attendees || [];
     const next = selected.includes(name) ? selected.filter(item => item !== name) : [...selected.filter(item => item !== 'all'), name];
@@ -267,7 +362,7 @@ function EditorBody({ event = null, date, initialDraft, copyDraft, kids = [], ev
   }
 
   async function save() {
-    if (locked || request.current || typeof onSave !== 'function') return;
+    if (locked || request.current || typeof onSave !== 'function' || (wizard && step !== 3)) return;
     request.current = true;
     const submission = { ...form };
     if (!event && draftIdentity.current !== null) submission.id = draftIdentity.current;
@@ -304,23 +399,73 @@ function EditorBody({ event = null, date, initialDraft, copyDraft, kids = [], ev
   }
 
   const inputProps = { editable: !locked, autoCorrect: false };
-  return <View style={s.panel}>
-    <ScrollView ref={scroll} style={s.scroll} contentContainerStyle={s.formContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+  const sectionProps = page => ({
+    style: wizard && step !== page ? { display: 'none' } : undefined,
+    accessibilityElementsHidden: wizard && step !== page,
+    importantForAccessibility: wizard && step !== page ? 'no-hide-descendants' : 'auto',
+    onLayout: () => { if (pendingError.current && (!wizard || step === page)) revealField(pendingError.current); },
+  });
+  const reviewLine = (label, value) => value ? <View key={label} style={s.reviewLine}><Text style={s.detailLabel}>{label}</Text><Text selectable style={s.detailValue}>{value}</Text></View> : null;
+  const reviewCard = (page, lines) => <View style={s.reviewCard}><View style={s.reviewCardHeading}><Text style={s.reviewTitle}>{t.steps[page]}</Text><Button secondary disabled={locked} onPress={() => goStep(page)} label={`${t.editSection}: ${t.steps[page]}`}>{t.editSection}</Button></View>{lines}</View>;
+  return <View style={[s.panel, wizard && { height: Math.min(height * 0.78, 720) }]}>
+    {wizard && <View style={s.stepHeader}>
+      <Text accessibilityLiveRegion="polite" style={s.detailLabel}>{t.stepCount.replace('{step}', step + 1)}</Text>
+      <View accessibilityRole="progressbar" accessibilityLabel={t.steps[step]} accessibilityValue={{ min: 1, max: 4, now: step + 1 }} style={s.stepTrack}>{t.steps.map((name, index) => <View key={name} style={[s.stepSegment, index <= step && { backgroundColor: colors.primary }]} />)}</View>
+      <Text accessibilityRole="header" style={s.stepTitle}>{t.steps[step]}</Text><Text style={s.detailSecondary}>{t.stepHints[step]}</Text>
+    </View>}
+    <ScrollView ref={scroll} style={[s.scroll, wizard && { flex: 1 }]} contentContainerStyle={s.formContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
       {(repeated(event) || scope === 'occurrence') && <View style={s.notice}><Repeat2 color={colors.primary} size={18} /><Text style={s.noticeText}>{scope === 'occurrence' ? t.occurrenceHint : t.seriesHint}</Text></View>}
       {readOnly && <Text accessibilityRole="alert" style={s.error}>{t.readOnly}</Text>}
       {!!(Object.keys(errors).length > 0 || error || failure) && <View style={s.errorBox}><Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.error}>{error || failure || t.validation}</Text></View>}
+      <View {...sectionProps(0)}>
       <Field label={t.title} value={text(form.title)} onChangeText={value => change('title', value)} error={fieldError('title')} placeholder={t.titleHint} autoCapitalize="sentences" {...field('title')} {...inputProps} />
       {!event && !copyDraft && <FormChoices wrap label={extra.shortcuts} options={Object.keys(options.templates).map(value => ({ value, label: `${options.templates[value].icon} ${extra[value]}` }))} disabled={locked} onChange={applyTemplate} />}
       <FormChoices label={t.person} options={people} value={childValue} disabled={locked} error={fieldError('child')} onChange={value => change('child', value)} onLayout={position('child')} />
+      </View>
+      <View {...sectionProps(1)}>
       <Field label={t.date} value={text(form.date)} onChangeText={value => change('date', value)} error={fieldError('date')} placeholder={t.dateHint} maxLength={10} autoCapitalize="none" {...field('date')} {...inputProps} />
       <Field label={t.endDate} value={text(form.endDate)} onChangeText={value => change('endDate', value)} error={fieldError('endDate')} placeholder={t.dateHint} maxLength={10} autoCapitalize="none" {...field('endDate')} {...inputProps} />
       <View style={s.toggleRow}><Text style={s.toggleLabel}>{t.allDay}</Text><Switch accessibilityLabel={t.allDay} value={!!form.allDay} disabled={locked} onValueChange={value => change('allDay', value)} trackColor={{ false: colors.line, true: colors.primary }} thumbColor={colors.onPrimary} /></View>
       {!form.allDay && <><View style={s.timeRow} onLayout={layout => { position('start')(layout); position('end')(layout); }}><View style={s.flex}><Field label={t.start} value={text(form.start)} onChangeText={value => change('start', value)} error={fieldError('start')} placeholder="09:00" maxLength={5} inputRef={input => { inputs.current.start = input; }} {...inputProps} /></View><View style={s.flex}><Field label={t.end} value={text(form.end)} onChangeText={value => change('end', value)} error={fieldError('end')} placeholder="10:00" maxLength={5} inputRef={input => { inputs.current.end = input; }} {...inputProps} /></View></View><Text style={s.hint}>{t.timeHint}</Text></>}
       {!form.allDay && model.timeMinutes(form.start) !== null && <FormChoices label={extra.duration}
         options={[15, 30, 60, 90].map(value => ({ value, label: `${value} ${extra.minutes}` }))} disabled={locked} onChange={setDuration} />}
+      {wizard && !form.allDay && form.status !== 'cancelled' && <View style={s.recommendations}>
+        <Text accessibilityRole="header" style={s.reviewTitle}>{t.recommended}</Text>
+        {!!recommendationContext && <Text style={s.detailSecondary}>{recommendationContext}</Text>}
+        {recommendations.slots.length ? <>
+          <View style={s.recommendationChoices}>{recommendations.slots.map(slot => {
+            const selected = form.start === slot.start && form.end === slot.end;
+            const range = `${calendar.formatTime(slot.start, language)} – ${calendar.formatTime(slot.end, language)}`;
+            return <Pressable key={`${slot.date}:${slot.start}`} accessibilityRole="button"
+              accessibilityLabel={`${t.recommended}: ${range}. ${recommendationContext}`}
+              accessibilityState={{ selected, disabled: locked }} disabled={locked} onPress={() => applyRecommendedTime(slot)}
+              style={({ pressed }) => [s.recommendationChoice, selected && s.recommendationSelected, (pressed || locked) && s.dim]}>
+              <Clock3 size={18} color={colors.primary} aria-hidden={true} /><Text style={s.recommendationRange}>{range}</Text>
+              {selected && <Check size={18} color={colors.primary} aria-hidden={true} />}
+            </Pressable>;
+          })}</View>
+          <Text style={s.detailSecondary}>{t.recommendationScope}</Text>
+          {form.recurrence && form.recurrence !== 'none' && <Text style={s.detailSecondary}>{t.recommendationRepeat}</Text>}
+        </> : <Text style={s.detailSecondary}>{recommendationReason}</Text>}
+        {!!recommendationNotice && <Text accessibilityLiveRegion="polite" style={s.recommendationStatus}>{recommendationNotice === 'applied' ? t.recommendationApplied : t.recommendationChanged}</Text>}
+      </View>}
       {!!conflicts.length && <View style={s.notice}><Text accessibilityLiveRegion="polite" style={s.noticeText}>
         {extra.conflict} · {conflicts.slice(0, 3).map(item => text(item.title) || t.title).join(', ')}
       </Text></View>}
+      {scope !== 'occurrence' && <FormChoices label={t.repeats} options={['none', 'daily', 'weekly', 'monthly', 'yearly'].map(value => ({ value, label: t[value] }))} value={form.recurrence || 'none'} disabled={locked} error={fieldError('recurrence')} onChange={changeRecurrence} onLayout={position('recurrence')} />}
+      {scope !== 'occurrence' && form.recurrence && form.recurrence !== 'none' && <>
+        <Field label={t.interval} value={text(form.repeatInterval)} onChangeText={value => change('repeatInterval', value)} error={fieldError('repeatInterval')} keyboardType="number-pad" maxLength={2} placeholder={t.intervalHint} {...field('repeatInterval')} {...inputProps} />
+        {form.recurrence === 'weekly' && <View style={s.choiceGroup} onLayout={position('repeatDays')}><Text style={s.label}>{t.weekdays}</Text><View style={s.weekdays}>{[1, 2, 3, 4, 5, 6, 0].map(day => {
+          const selected = Array.isArray(form.repeatDays) && form.repeatDays.includes(day);
+          return <Pressable key={day} accessibilityRole="checkbox" accessibilityLabel={weekNames[day]} accessibilityState={{ checked: selected, disabled: locked }} disabled={locked}
+            onPress={() => change('repeatDays', selected ? form.repeatDays.filter(value => value !== day) : [...(form.repeatDays || []), day])} style={[s.weekday, selected && s.choiceSelected]}>
+            <Text style={[s.choiceText, selected && s.choiceSelectedText]}>{weekNames[day]}</Text>
+          </Pressable>;
+        })}</View>{!!errors.repeatDays && <Text accessibilityRole="alert" style={s.error}>{fieldError('repeatDays')}</Text>}</View>}
+        <Field label={t.until} value={text(form.repeatUntil)} onChangeText={value => change('repeatUntil', value)} error={fieldError('repeatUntil')} placeholder={t.dateHint} maxLength={10} autoCapitalize="none" {...field('repeatUntil')} {...inputProps} />
+      </>}
+      </View>
+      <View {...sectionProps(2)}>
       <Field label={t.location} value={text(form.location)} onChangeText={value => change('location', value)} placeholder={t.placeHint} {...field('location')} {...inputProps} />
       <Field label={t.responsible} value={text(form.responsible)} onChangeText={value => change('responsible', value)} error={fieldError('responsible')} placeholder={t.adultHint} maxLength={60} {...field('responsible')} {...inputProps} />
       <Field label={t.items} value={text(form.items)} onChangeText={value => change('items', value)} error={fieldError('items')} placeholder={t.itemsHint} maxLength={160} {...field('items')} {...inputProps} />
@@ -361,20 +506,14 @@ function EditorBody({ event = null, date, initialDraft, copyDraft, kids = [], ev
       <FormChoices label={t.importance} options={importance} value={form.importance || 'normal'} disabled={locked} error={fieldError('importance')} onChange={value => change('importance', value)} onLayout={position('importance')} />
       <FormChoices label={t.reminder} options={reminderOptions} value={currentReminder} disabled={locked} error={fieldError('reminderMinutes')} onChange={value => change('reminderMinutes', reminderNumber(value))} onLayout={position('reminderMinutes')} />
       <Text style={s.hint}>{t.reminderHint}</Text>
-      {scope !== 'occurrence' && <FormChoices label={t.repeats} options={['none', 'daily', 'weekly', 'monthly', 'yearly'].map(value => ({ value, label: t[value] }))} value={form.recurrence || 'none'} disabled={locked} error={fieldError('recurrence')} onChange={changeRecurrence} onLayout={position('recurrence')} />}
-      {scope !== 'occurrence' && form.recurrence && form.recurrence !== 'none' && <>
-        <Field label={t.interval} value={text(form.repeatInterval)} onChangeText={value => change('repeatInterval', value)} error={fieldError('repeatInterval')} keyboardType="number-pad" maxLength={2} placeholder={t.intervalHint} {...field('repeatInterval')} {...inputProps} />
-        {form.recurrence === 'weekly' && <View style={s.choiceGroup} onLayout={position('repeatDays')}><Text style={s.label}>{t.weekdays}</Text><View style={s.weekdays}>{[1, 2, 3, 4, 5, 6, 0].map(day => {
-          const selected = Array.isArray(form.repeatDays) && form.repeatDays.includes(day);
-          return <Pressable key={day} accessibilityRole="checkbox" accessibilityLabel={weekNames[day]} accessibilityState={{ checked: selected, disabled: locked }} disabled={locked}
-            onPress={() => change('repeatDays', selected ? form.repeatDays.filter(value => value !== day) : [...(form.repeatDays || []), day])} style={[s.weekday, selected && s.choiceSelected]}>
-            <Text style={[s.choiceText, selected && s.choiceSelectedText]}>{weekNames[day]}</Text>
-          </Pressable>;
-        })}</View>{!!errors.repeatDays && <Text accessibilityRole="alert" style={s.error}>{fieldError('repeatDays')}</Text>}</View>}
-        <Field label={t.until} value={text(form.repeatUntil)} onChangeText={value => change('repeatUntil', value)} error={fieldError('repeatUntil')} placeholder={t.dateHint} maxLength={10} autoCapitalize="none" {...field('repeatUntil')} {...inputProps} />
-      </>}
+      </View>
+      {wizard && step === 3 && <View style={s.reviewCards}>
+        {reviewCard(0, <>{reviewLine(t.title, text(form.title))}{reviewLine(t.person, childValue === '__family__' ? t.family : text(childValue))}</>)}
+        {reviewCard(1, <>{reviewLine(t.when, `${dateText(form.date, language, t.noDate)}\n${form.allDay ? t.allDay : `${calendar.formatTime(form.start, language)} – ${calendar.formatTime(form.end, language)}`}`)}{reviewLine(t.endDate, form.endDate ? dateText(form.endDate, language, t.noDate) : '')}{form.recurrence !== 'none' && reviewLine(t.repeats, t[form.recurrence])}{form.recurrence !== 'none' && <>{reviewLine(t.interval, text(form.repeatInterval))}{form.recurrence === 'weekly' && reviewLine(t.weekdays, (form.repeatDays || []).map(day => weekNames[day]).join(', '))}{reviewLine(t.until, form.repeatUntil)}</>}</>)}
+        {reviewCard(2, <>{reviewLine(t.location, form.location)}{reviewLine(t.responsible, form.responsible || t.notAssigned)}{reviewLine(t.items, form.items)}{reviewLine(t.notes, form.notes)}{form.importance !== 'normal' && reviewLine(t.importance, t[form.importance] || text(form.importance))}{currentReminder !== 'none' && reviewLine(t.reminder, reminderOptions.find(item => item.value === currentReminder)?.label)}{form.eventType !== 'activity' && reviewLine(extra.type, extra[form.eventType])}{form.status !== 'confirmed' && reviewLine(extra.status, extra[form.status])}{(touched.current.has('icon') || copyDraft?.icon) && reviewLine(extra.icon, form.icon)}{form.color !== 'default' && reviewLine(extra.color, extra.colors[options.colorIds.indexOf(form.color)])}{form.attendees?.some(name => name !== 'all') && reviewLine(extra.attendees, form.attendees.map(name => name === 'all' ? t.family : name).join(', '))}{!!Number(form.travelMinutes) && reviewLine(extra.travel, `${form.travelMinutes} ${extra.minutes}`)}{!!Number(form.bufferBeforeMinutes) && reviewLine(extra.before, text(form.bufferBeforeMinutes))}{!!Number(form.bufferAfterMinutes) && reviewLine(extra.after, text(form.bufferAfterMinutes))}</>)}
+      </View>}
     </ScrollView>
-    <View style={s.footer}><Button secondary disabled={!!busy || saving} onPress={onCancel} style={s.cancelButton}>{t.cancel}</Button><Button disabled={locked || typeof onSave !== 'function'} onPress={save} style={s.saveButton}>{saving || busy ? t.saving : t.save}</Button></View>
+    <View style={s.footer}><Button secondary disabled={!!busy || saving} onPress={wizard && step > 0 ? () => goStep(step - 1) : onCancel} style={s.cancelButton}>{wizard && step > 0 ? t.back : t.cancel}</Button><Button disabled={locked || typeof onSave !== 'function'} onPress={wizard && step < 3 ? nextStep : save} style={s.saveButton}>{saving || busy ? t.saving : wizard && step < 3 ? t.next : t.save}</Button></View>
   </View>;
 }
 
@@ -462,6 +601,14 @@ export function ActivityDetails({ event, occurrenceDate, occurrenceStartDate, ki
 }
 
 const createStyles = colors => StyleSheet.create({
+  recommendations: { borderWidth: 1, borderColor: colors.line, borderRadius: 15, padding: 14, gap: 8, backgroundColor: colors.surface, marginBottom: 18 },
+  recommendationChoices: { gap: 7 }, recommendationChoice: { minHeight: 48, borderWidth: 1, borderColor: colors.line, borderRadius: 11, paddingHorizontal: 12, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  recommendationSelected: { borderColor: colors.primary, backgroundColor: colors.primarySoft }, recommendationRange: { flex: 1, color: colors.ink, fontSize: 14, lineHeight: 21, fontWeight: '600' }, recommendationStatus: { color: colors.primary, fontSize: 13, lineHeight: 20 },
+  stepHeader: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 16, gap: 7 },
+  stepTrack: { flexDirection: 'row', gap: 5, marginBottom: 5 }, stepSegment: { height: 4, flex: 1, borderRadius: 3, backgroundColor: colors.line },
+  stepTitle: { fontSize: 22, lineHeight: 29, fontWeight: '700', color: colors.ink },
+  reviewCards: { gap: 12 }, reviewCard: { borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, borderRadius: 16, padding: 14, gap: 12 },
+  reviewCardHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 }, reviewTitle: { fontSize: 16, fontWeight: '600', color: colors.ink, flexShrink: 1 }, reviewLine: { gap: 4 },
   panel: { flexShrink: 1 }, scroll: { flexShrink: 1 }, flex: { flex: 1, minWidth: 0 }, formContent: { paddingHorizontal: 20, paddingTop: 7, paddingBottom: 22 },
   label: { color: colors.ink, fontSize: 14, fontWeight: '600' }, choiceGroup: { gap: 9, marginBottom: 19 }, choiceList: { flexDirection: 'row', gap: 8, paddingBottom: 3 },
   optionWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 7, marginBottom: 16 },

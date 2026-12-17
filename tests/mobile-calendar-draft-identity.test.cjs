@@ -34,7 +34,7 @@ const hooks = { ...React, useState, useRef, useEffect() { host.cursor++; }, useM
 const load = Module._load;
 Module._load = function (request, parent) {
   if (request === 'react') return hooks;
-  if (request === 'react-native') return { View: 'View', Text: 'Text', Pressable: 'Pressable', ScrollView: 'ScrollView', Switch: 'Switch', StyleSheet: { create: value => value } };
+  if (request === 'react-native') return { Keyboard: { dismiss() {} }, useWindowDimensions: () => ({ width: 390, height: 844 }), View: 'View', Text: 'Text', Pressable: 'Pressable', ScrollView: 'ScrollView', Switch: 'Switch', StyleSheet: { create: value => value } };
   if (request === 'lucide-react-native') return new Proxy({}, { get: (_object, key) => key === '__esModule' ? false : String(key) });
   if (request === './ui' && parent?.filename.endsWith('/calendar/ActivityEditor.js')) return { Button: 'Button', Field: 'Field' };
   if (request === '../ui/AppearanceContext') return { useAppearance: () => theme.createTheme({ mode: 'light' }) };
@@ -59,7 +59,16 @@ function mount(props) {
   function render(nextProps) { if (nextProps) currentProps = { ...currentProps, ...nextProps }; host = state; state.cursor = 0; return body.type(currentProps); }
   return { render, changeTitle(value) { find(render(), element => element.type === 'Field' && element.props.label === 'Activity title').props.onChangeText(value); },
     field(label) { return find(render(), element => element.type === 'Field' && element.props.label === label).props.value; },
-    save() { return find(render(), element => element.type === 'Button' && element.props.children === 'Save activity').props.onPress(); } };
+    save() {
+      for (let i = 0; i < 4; i++) {
+        const tree = render();
+        const save = find(tree, node => node.type === 'Button' && node.props.children === 'Save activity');
+        if (save) return save.props.onPress();
+        const progress = find(tree, node => node.props?.accessibilityRole === 'progressbar').props.accessibilityValue.now;
+        find(tree, node => node.type === 'Button' && node.props.children === 'Next').props.onPress();
+        if (find(render(), node => node.props?.accessibilityRole === 'progressbar').props.accessibilityValue.now === progress) return;
+      }
+    } };
 }
 
 test('new editor retains its first valid ID across a lost response and subsequent draft edits', async () => {

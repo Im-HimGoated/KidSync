@@ -57,7 +57,7 @@ const editorPath = path.join(mobile, 'src/calendar/ActivityEditor.js'), load = M
 Module._load = function (request, parent) {
   if (parent?.filename !== editorPath) return load.apply(this, arguments);
   if (request === 'react') return hooks;
-  if (request === 'react-native') return { View: 'View', Text: 'Text', Pressable: 'Pressable', ScrollView: 'ScrollView', Switch: 'Switch', StyleSheet: { create: value => value } };
+  if (request === 'react-native') return { Keyboard: { dismiss() {} }, useWindowDimensions: () => ({ width: 390, height: 844 }), View: 'View', Text: 'Text', Pressable: 'Pressable', ScrollView: 'ScrollView', Switch: 'Switch', StyleSheet: { create: value => value } };
   if (request === 'lucide-react-native') return new Proxy({}, { get: (_object, key) => key === '__esModule' ? false : String(key) });
   if (request === './ui') return { Button: 'Button', Field: 'Field' };
   if (request === '../ui/AppearanceContext') return { useAppearance: () => theme.createTheme({ mode: 'light' }) };
@@ -81,7 +81,16 @@ function editorFor(result, onSave) {
   const body = ActivityEditor({ date: result.date, ...result.sheet, kids: [], onSave });
   const render = () => { host = state; state.cursor = 0; return body.type(body.props); };
   const field = label => find(render(), node => node.type === 'Field' && node.props.label === label);
-  return { field, render, save() { return find(render(), node => node.type === 'Button' && node.props.children === 'Save activity').props.onPress(); } };
+  return { field, render, save() {
+      for (let i = 0; i < 4; i++) {
+        const tree = render();
+        const save = find(tree, node => node.type === 'Button' && node.props.children === 'Save activity');
+        if (save) return save.props.onPress();
+        const progress = find(tree, node => node.props?.accessibilityRole === 'progressbar').props.accessibilityValue.now;
+        find(tree, node => node.type === 'Button' && node.props.children === 'Next').props.onPress();
+        if (find(render(), node => node.props?.accessibilityRole === 'progressbar').props.accessibilityValue.now === progress) return;
+      }
+    } };
 }
 
 test('the real document handoff preserves logistics and submits only after editor Save', async () => {
